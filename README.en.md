@@ -15,7 +15,7 @@ under **opencode · Memories** in the sidebar and in a workspace tile's **⋯** 
   it in OTA; opencode only reads it. Pinned entries come with every recall, the rest via search.
 - **Survives** opencode summarising a long history and the session being continued days later
   (`opencode -c`).
-- **Documents and libraries** per person, in **versions**. Each workspace uses always the newest, all
+- **Documents** per person, in **versions**. Each workspace uses always the newest, all
   versions, or a fixed one. PDF (scanned too), Office, EPUB, HTML and more become Markdown;
   credentials in the text are removed. Structure and search follow
   [docs-mcp-server](https://github.com/arabold/docs-mcp-server).
@@ -104,6 +104,7 @@ gedaechtnis/
   filter.py         what must not go in
   pflege.py         nightly: expiry, catching up on embeddings
   ansicht.py        the view OTA embeds
+  dokumentansicht.py  its "Documents" tab
   schema.sql        Postgres with pgvector and Row Level Security
 ```
 

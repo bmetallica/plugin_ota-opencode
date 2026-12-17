@@ -6,15 +6,24 @@
 <title>{{ t.titel }}</title>
 <link rel="stylesheet" href="{{ basis }}statisch/ansicht.css?v={{ fassung }}">
 <script src="{{ basis }}statisch/ansicht.js?v={{ fassung }}" defer></script>
-</head>
+{% if seite in ("dokumente.html", "dokument.html") %}<script src="{{ basis }}statisch/dokumente.js?v={{ fassung }}" defer></script>
+{% endif %}</head>
 <body data-basis="{{ basis }}" data-sprache="{{ sprache }}" data-fehler="{{ t.fehler }}">
+{% if mit_haupt %}
+<nav class="haupt-reiter" aria-label="{{ t.titel }}">
+  <a href="{{ query(s='') }}"{% if not seite %} aria-current="page"{% endif %}>{{ t.erinnerungen }}</a>
+  <a href="{{ query(s=dok_kennung) }}"{% if seite in ("dokumente.html", "dokument.html") %} aria-current="page"{% endif %}>{{ t.dokumente }}</a>
+  <a href="{{ query(s=suche_kennung) }}"{% if seite == "suche.html" %} aria-current="page"{% endif %}>{{ t.suche }}</a>
+</nav>
+{% endif %}
 <div class="kopf">
-  <p class="leise">{{ t.einleitung }}
-    {% if ablauf %}{{ t.ablauf.format(tage=ablauf) }}{% else %}{{ t.ablauf_nie }}{% endif %}</p>
+  {% if not seite %}<p class="leise">{{ t.einleitung }}
+    {% if ablauf %}{{ t.ablauf.format(tage=ablauf) }}{% else %}{{ t.ablauf_nie }}{% endif %}</p>{% endif %}
   <p id="meldung" class="meldung" role="status" hidden></p>
 </div>
 
-{% if not gruppen and not mit_haupt %}
+{% if seite %}{% include seite %}
+{% elif not gruppen and not mit_haupt %}
   <p class="leer">{{ t.leer }}</p>
 {% else %}
 <div class="raster">
@@ -24,14 +33,6 @@
         <li><a href="{{ query(s=haupt_kennung) }}" {% if haupt %}aria-current="page"{% endif %}>
           <span class="name">{{ t.haupt }}</span>
           <span class="leise">{{ t.haupt_kurz }} · {{ haupt_anzahl }} {{ t.eintraege }}</span>
-        </a></li>
-        <li><a href="{{ query(s=dok_kennung) }}" {% if seite in ("dokumente.html", "bibliothek.html") %}aria-current="page"{% endif %}>
-          <span class="name">{{ t.dokumente }}</span>
-          <span class="leise">{{ t.dokumente_kurz.format(b=bib_anzahl, d=dok_anzahl) }}</span>
-        </a></li>
-        <li><a href="{{ query(s=suche_kennung) }}" {% if seite == "suche.html" %}aria-current="page"{% endif %}>
-          <span class="name">{{ t.suche }}</span>
-          <span class="leise">{{ t.suche_kurz }}</span>
         </a></li>
       </ul>
       {% if not gruppen %}<p class="leise">{{ t.leer }}</p>{% endif %}
@@ -52,8 +53,6 @@
       <button class="gefahr klein" data-aktion="alles_loeschen" data-frage="{{ t.alles_loeschen_frage }}">{{ t.alles_loeschen }}</button>
     {% endif %}
   </nav>
-
-  {% if seite %}{% include seite %}{% endif %}
 
   {% if aktuell %}
   <main class="sitzung" data-sitzung="{{ aktuell.kennung }}">

@@ -2,6 +2,7 @@
 dass niemand anderes etwas davon sieht, auch wenn der Code es vergäße."""
 from __future__ import annotations
 
+import re
 import time
 import uuid
 
@@ -193,11 +194,13 @@ def test_versionsangabe_nachtraeglich(c):
         return _mcp(c, t, "document_search", query="Moment", ota_sitzung="n1", **kw)
 
     assert "12 Nm" in suche()
-    # Einzeln → Bibliothek und Version, beide neu. Es gilt nun deren Freigabe.
+    # Einzeln → mit Version. Es bleibt dasselbe Dokument, also freigegeben.
     m.tun("dokument_zuordnen", ok=False, dokument=dok, name="Normen", bezeichnung="latest")
     j = m.tun("dokument_zuordnen", dokument=dok, name="Normen", bezeichnung="1.0")
     bib, v1 = j["s"].removeprefix("_bib:"), j["v"]
-    assert dokumente.liste(m.id) == [] and "12 Nm" not in suche()
+    assert dokumente.liste(m.id) == [] and "version 1.0" in suche()
+    m.tun("bib_fuer_alle", bib=bib, version="")
+    assert "12 Nm" not in suche()
     m.tun("bib_freigabe", bib=bib, ziel="v:python", version="neueste")
     assert "version 1.0" in suche()
     # Die Angabe umbenennen: gilt sofort, auch für eine feste Freigabe.
@@ -210,7 +213,7 @@ def test_versionsangabe_nachtraeglich(c):
     m.hoch(v1, "Rest.md", "# Rest\n\nBleibt\n")
     m.tun("dokument_zuordnen", ok=False, dokument=dok, version=v1, bezeichnung="1.0")
     j = m.tun("dokument_zuordnen", dokument=dok, version=v1, bezeichnung="1.1")
-    assert "Entwurf" in j["meldung"] and "12 Nm" not in suche()
+    assert "noch nicht aktiv" in j["meldung"] and "12 Nm" not in suche()
     m.tun("version_veroeffentlichen", version=j["v"])
     assert "version 1.1" in suche() and "12 Nm" not in suche(version="1.0")
     # Gleicher Name am Ziel: nichts überschreiben.
@@ -253,10 +256,16 @@ def test_einzelnes_dokument_je_arbeitsplatz(c, welt):
 def test_ansicht(c, welt):
     m, bib, v18, v21, _, _, root = welt
     seite = c.get("/ansicht/konto?s=_dokumente", headers=m.kopf).text
-    assert "Maschinenhandbuch" in seite and "Einzelne Dokumente" in seite
+    assert "Maschinenhandbuch" in seite and "Notiz.txt" in seite and "nicht freigegeben" in seite
     seite = c.get(f"/ansicht/konto?s=_bib:{bib}&v={v18}", headers=m.kopf).text
-    assert "Dokumente in 1.8" in seite and "Anhang.md" in seite and f"p:{root}" in seite and "fest: 1.8" in seite
-    assert "Libraries" in c.get("/ansicht/konto?s=_dokumente&sprache=en", headers=m.kopf).text
+    assert "Anhang.md" in seite and f"p:{root}" in seite and "fest: 1.8" in seite
+    satz = re.sub(r"<[^>]+>", "", seite[seite.index('class="satz'):seite.index("data-dialog=\"freigabe")])
+    assert "die neueste Version in PYTHON" in satz and "fest Version 1.8 in ROOT-PLATZ" in satz
+    dok = dokumente.liste(m.id)[0]["id"]
+    assert "Version angeben" in c.get(f"/ansicht/konto?s=_dok:{dok}", headers=m.kopf).text
+    assert "Test the search" in c.get("/ansicht/konto?s=_dokumente&sprache=en", headers=m.kopf).text
+    # Der Reiter „Erinnerungen“ zeigt keine Dokumente, der Platz keine Reiter.
+    assert "haupt-reiter" in c.get("/ansicht/konto", headers=m.kopf).text
     seite = c.get("/ansicht/konto", headers=m.kopf, params={"s": "_suche", "q": "Öl wechseln", "als": "v:python"}).text
     assert "800 Stunden" in seite and "Rang Wörter 1" in seite
     seite = c.get("/ansicht/konto", headers=m.kopf, params={"s": "_suche", "q": "Öl", "als": f"p:{root}"}).text
@@ -264,7 +273,7 @@ def test_ansicht(c, welt):
     seite = c.get("/ansicht/konto", headers=m.kopf, params={"s": "_suche", "q": "Öl", "als": "s:s2"}).text
     assert "500 Stunden" in seite and "800" not in seite
     for s in ("_bib:unsinn", f"_bib:{uuid.uuid4()}"):  # gelöscht oder falsch: die Übersicht
-        assert "Einzelne Dokumente" in c.get("/ansicht/konto", headers=m.kopf, params={"s": s}).text
+        assert "data-suche=" in c.get("/ansicht/konto", headers=m.kopf, params={"s": s}).text
     r = c.post("/ansicht/aktion", headers=m.kopf, json={"was": "dokument_platz", "id": "unsinn", "ziel": "v:python",
                                                          "wert": True})
     assert r.status_code == 400
@@ -279,7 +288,10 @@ def test_fremde_kommen_nicht_heran(c, welt):
     for was, kw in (("bib_freigabe", {"bib": bib, "ziel": "v:python", "version": "neueste"}),
                     ("bib_loeschen", {"bib": bib}), ("version_loeschen", {"version": v21}),
                     ("version_veroeffentlichen", {"version": v21}), ("version_anlegen", {"bib": bib, "bezeichnung": "9"}),
-                    ("bib_fuer_alle", {"bib": bib, "version": "neueste"})):
+                    ("bib_fuer_alle", {"bib": bib, "version": "neueste"}),
+                    ("freigabe_setzen", {"id": f"b:{bib}", "alle": "alle"}),
+                    ("vorbereiten", {"ziel": f"b:{bib}", "bezeichnung": "1.8"}),
+                    ("vorbereiten", {"ziel": f"b:{bib}", "bezeichnung": "7"})):
         f.tun(was, ok=False, **kw)
     assert not c.post(f"/ansicht/dokument?version={v18}", headers={**f.kopf, "X-Dateiname": "x.txt"},
                       content=b"untergeschoben").json()["ok"]
@@ -361,3 +373,62 @@ def test_loeschen(c):
     with verbindung(system=True) as conn:
         for t in ("bibliothek", "bibliothek_version", "version_dokument", "dokument", "dokument_seite", "platz"):
             assert conn.execute(f"SELECT count(*) AS n FROM {t} WHERE mensch = %s", (m.id,)).fetchone()["n"] == 0, t
+
+
+def test_hochladen_gefuehrt(c):
+    """Der Weg des Fensters: vorbereiten, hochladen, aktiv werden lassen."""
+    m = _Mensch(c, "paula")
+    _, t = _platz2(c, m.id, "paula", "python")
+
+    def hoch(name, text, version=""):
+        j = c.post("/ansicht/dokument" + (f"?version={version}" if version else ""),
+                   headers={**m.kopf, "X-Dateiname": name}, content=text.encode()).json()
+        assert j["ok"], j
+        return j["id"]
+
+    def suche(**kw):
+        return _mcp(c, t, "document_search", query="Drehzahl", ota_sitzung="p1", **kw)
+
+    # Ein Dokument ohne Version, freigegeben, umbenannt.
+    dok = hoch("Pumpe_v1.0.md", "# Pumpe\n\nDrehzahl 1000\n")
+    _fertig(m.id)
+    m.tun("freigabe_setzen", id=f"d:{dok}", alle="", plaetze={"v:python": "neueste"})
+    m.tun("dokument_umbenennen", id=dok, name="Pumpe alt")
+    assert dokumente.liste(m.id)[0]["name"] == "Pumpe alt.md" and "1000" in suche()
+    # Neue Version davon: Die alte Datei wird zu 1.0, die Freigabe bleibt.
+    m.tun("vorbereiten", ok=False, ziel=f"d:{dok}", name="Pumpe", bezeichnung="1.0", alt="1.0")
+    m.tun("vorbereiten", ok=False, ziel=f"d:{dok}", name="Pumpe", bezeichnung="2.0", alt="")
+    assert len(dokumente.liste(m.id)) == 1  # nichts halb umgebaut
+    dokumente.freigeben(m.id, "p1", dok, True)
+    v = m.tun("vorbereiten", ziel=f"d:{dok}", name="Pumpe", bezeichnung="2.0", alt="1.0", notiz="für Software 5")
+    assert "einzelne Sitzungen (1)" in v["hinweis"]
+    assert v["neu"] == "version" and v["entwurf"]
+    hoch("Pumpe_v2.0.md", "# Pumpe\n\nDrehzahl 2000\n", v["version"])
+    m.tun("version_veroeffentlichen", version=v["version"], bald=True)
+    _fertig(m.id)
+    for _ in range(50):
+        if "2000" in suche():
+            break
+        time.sleep(0.1)
+    r = suche()
+    assert "2000" in r and "1000" not in r and "version 2.0" in r
+    assert "1000" in suche(version="1.0")
+    # Eine neue Version ist eine neue Datei: nichts aus der vorigen darin.
+    n = m.tun("vorbereiten", ziel=f"b:{v['bib']}", bezeichnung="3.0")
+    assert bibliothek.holen(m.id, v["bib"], n["version"])["dokumente"] == []
+    # Vorhandene Version: Ihre Datei wird ersetzt, auch bei anderem Namen.
+    assert m.tun("vorbereiten", ziel=f"b:{v['bib']}", bezeichnung="3.0")["neu"] == ""
+    hoch("Falsch.md", "# Pumpe\n\nDrehzahl 1\n", n["version"])
+    hoch("Pumpe_v3.0.md", "# Pumpe\n\nDrehzahl 3000\n", n["version"] + "&allein=1")
+    assert [d["name"] for d in bibliothek.holen(m.id, v["bib"], n["version"])["dokumente"]] == ["Pumpe_v3.0.md"]
+    # Eine unlesbare Datei: wird nicht von selbst aktiv — bis sie weg ist.
+    leer = hoch("Leer.md", "   ", n["version"])
+    m.tun("version_veroeffentlichen", version=n["version"], bald=True)
+    _fertig(m.id)
+    time.sleep(0.3)
+    assert "version 2.0" in suche()
+    m.tun("version_dokument_weg", version=n["version"], dokument=leer)
+    assert "version 3.0" in suche()
+    # Freigabe in einem Zug, samt fester Version.
+    m.tun("freigabe_setzen", id=f"b:{v['bib']}", alle="alle", plaetze={"v:python": v["version"]})
+    assert "version 2.0" in suche() and "version 3.0" not in suche()

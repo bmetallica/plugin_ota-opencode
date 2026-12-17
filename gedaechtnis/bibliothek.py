@@ -17,7 +17,8 @@ from typing import Any
 
 from . import versionen
 from .db import verbindung
-from .dokumente import SPALTEN, verwaiste_loeschen
+from .dokumente import SPALTEN, bald_veroeffentlichen, freigeben_platz, verwaiste_loeschen
+from .dokumente import fuer_alle as dokument_fuer_alle
 from .speicher import Abgelehnt
 from .versionen import Version
 
@@ -90,14 +91,16 @@ def holen(mensch: str, bib: str, version: str | None = None) -> dict[str, Any]:
         alle = _versionen(conn, mensch, b["id"])
         n = versionen.neueste([_als_version(v) for v in alle if not v["entwurf"]])
         gewaehlt = next((v for v in alle if str(v["id"]) == version), None) or (alle[0] if alle else None)
-        dok = conn.execute(
-            f"SELECT {SPALTEN}, v.name FROM version_dokument v JOIN dokument d ON d.id = v.dokument "
-            "WHERE v.mensch = %s AND v.version = %s ORDER BY lower(v.name)",
-            (mensch, gewaehlt["id"])).fetchall() if gewaehlt else []
+        je: dict[str, list[dict[str, Any]]] = {str(v["id"]): [] for v in alle}
+        for z in conn.execute(
+                f"SELECT {SPALTEN}, v.name, v.version FROM version_dokument v JOIN dokument d ON d.id = v.dokument "
+                "WHERE v.mensch = %s AND v.version = ANY(%s::uuid[]) ORDER BY lower(v.name)", (mensch, list(je))):
+            je[str(z["version"])].append(z)
+        dok = je[str(gewaehlt["id"])] if gewaehlt else []
         fest = {z["ziel"]: str(z["version"] or ("alle" if z["alle_versionen"] else "neueste"))
                 for z in conn.execute("SELECT ziel, version, alle_versionen FROM bibliothek_platz "
                                       "WHERE mensch = %s AND bibliothek = %s", (mensch, b["id"])).fetchall()}
-    return {**b, "versionen": alle, "neueste": n.id if n else "", "version": gewaehlt, "dokumente": dok,
+    return {**b, "versionen": alle, "neueste": n.id if n else "", "version": gewaehlt, "dokumente": dok, "je_version": je,
             "plaetze": fest}
 
 
@@ -207,13 +210,24 @@ def version_aendern(mensch: str, version: str, bezeichnung: str, stand: Any, not
                      (bezeichnung, _datum(stand or v["stand"]), _text(notiz, 500), v["id"]))
 
 
-def veroeffentlichen(mensch: str, version: str) -> None:
+def veroeffentlichen(mensch: str, version: str, bald: bool = False) -> bool:
+    """True: gilt jetzt. `bald`: sonst von selbst, sobald alles ausgelesen ist."""
+    if bald:
+        # Erst festschreiben, dann nachsehen: Wird gerade das letzte Dokument
+        # fertig, sieht es entweder diese Zeile oder die nächste Abfrage es.
+        with verbindung(mensch) as conn:
+            v = _version(conn, mensch, version)
+            conn.execute("UPDATE bibliothek_version SET sobald_fertig = true WHERE id = %s AND entwurf", (v["id"],))
+        bald_veroeffentlichen(mensch)
+        with verbindung(mensch) as conn:
+            return not _version(conn, mensch, version)["entwurf"]
     with verbindung(mensch) as conn:
         v = _version(conn, mensch, version)
         if conn.execute("SELECT 1 FROM version_dokument x JOIN dokument d ON d.id = x.dokument "
                         "WHERE x.version = %s AND d.status IN ('wartet', 'liest')", (v["id"],)).fetchone():
             raise Abgelehnt("Einige Dokumente werden noch ausgelesen. Bitte kurz warten.")
-        conn.execute("UPDATE bibliothek_version SET entwurf = false WHERE id = %s", (v["id"],))
+        conn.execute("UPDATE bibliothek_version SET entwurf = false, sobald_fertig = false WHERE id = %s", (v["id"],))
+    return True
 
 
 def version_loeschen(mensch: str, version: str) -> None:
@@ -254,8 +268,14 @@ def zuordnen(mensch: str, dok: str, bezeichnung: str, von: str = "", name: str =
         if not d:
             raise Abgelehnt("Dieses Dokument gibt es nicht (mehr).")
         if bib is None:
+            # Aus dem einzelnen Dokument wird eines mit Versionen. Es bleibt
+            # dasselbe, also bleibt es auch freigegeben, wo es das war.
             bib = str(uuid.uuid4())
-            conn.execute("INSERT INTO bibliothek (id, mensch, name) VALUES (%s, %s, %s)", (bib, mensch, name))
+            conn.execute("INSERT INTO bibliothek (id, mensch, name, fuer_alle) "
+                         "SELECT %s, mensch, %s, fuer_alle FROM dokument WHERE id = %s", (bib, name, d["id"]))
+            conn.execute("INSERT INTO bibliothek_platz (mensch, bibliothek, ziel) "
+                         "SELECT mensch, %s, ziel FROM dokument_platz WHERE mensch = %s AND dokument = %s",
+                         (bib, mensch, d["id"]))
         alle = _versionen(conn, mensch, bib)
         ziel = next((v for v in alle if v["bezeichnung"].lower() == bezeichnung.lower()), None)
         if ziel and von and ziel["id"] == quelle["id"]:
@@ -269,18 +289,19 @@ def zuordnen(mensch: str, dok: str, bezeichnung: str, von: str = "", name: str =
                          "VALUES (%s, %s, %s, %s, %s)", (ziel["id"], mensch, bib, bezeichnung, bool(alle)))
         conn.execute("INSERT INTO version_dokument (mensch, version, dokument, name) VALUES (%s, %s, %s, %s)",
                      (mensch, ziel["id"], d["id"], d["name"]))
-        leer = ""
+        leer, sitzungen = "", 0
         if von:
             conn.execute("DELETE FROM version_dokument WHERE version = %s AND dokument = %s", (quelle["id"], d["id"]))
             if not conn.execute("SELECT 1 FROM version_dokument WHERE version = %s", (quelle["id"],)).fetchone():
                 leer = quelle["bezeichnung"]
         else:
-            # Ab jetzt gilt die Freigabe der Bibliothek.
             conn.execute("UPDATE dokument SET einzeln = false, fuer_alle = false WHERE id = %s", (d["id"],))
-            conn.execute("DELETE FROM dokument_freigabe WHERE mensch = %s AND dokument = %s", (mensch, d["id"]))
+            # Je Sitzung gibt es die Freigabe nur für Dokumente ohne Version.
+            sitzungen = conn.execute("DELETE FROM dokument_freigabe WHERE mensch = %s AND dokument = %s",
+                                     (mensch, d["id"])).rowcount
             conn.execute("DELETE FROM dokument_platz WHERE mensch = %s AND dokument = %s", (mensch, d["id"]))
     return {"bib": str(bib), "version": str(ziel["id"]), "bezeichnung": ziel["bezeichnung"],
-            "entwurf": ziel["entwurf"], "leer": leer}
+            "entwurf": ziel["entwurf"], "leer": leer, "sitzungen": sitzungen}
 
 
 def dokument_entfernen(mensch: str, version: str, dok: str) -> None:
@@ -288,6 +309,59 @@ def dokument_entfernen(mensch: str, version: str, dok: str) -> None:
         v = _version(conn, mensch, version)
         conn.execute("DELETE FROM version_dokument WHERE version = %s AND dokument = %s", (v["id"], _kennung(dok)))
         verwaiste_loeschen(conn, mensch)
+    bald_veroeffentlichen(mensch)  # vielleicht war es die eine, die nicht lesbar ist
+
+
+def vorbereiten(mensch: str, ziel: str, name: str, bezeichnung: str, notiz: str = "", alt: str = "") -> dict[str, Any]:
+    """Wohin gleich hochgeladen wird. `ziel`: leer = neues Dokument `name`,
+    `b:<id>` eine Bibliothek, `d:<id>` ein einzelnes Dokument — dessen
+    vorhandene Datei wird dann zur Version `alt`. `neu` sagt, was dabei entstand:
+    Schlägt das Hochladen fehl, räumt die Ansicht es wieder weg."""
+    bezeichnung, alt, name = _text(bezeichnung, 80), _text(alt, 80), _text(name, 200)
+    sitzungen = 0
+    for b in (bezeichnung, alt) if ziel.startswith("d:") else (bezeichnung,):
+        if not b or b.lower() in versionen.VERGEBEN:
+            raise Abgelehnt("Die Version fehlt oder ist nicht erlaubt.")
+    if not ziel:
+        bib, v = anlegen(mensch, name, bezeichnung)
+        with verbindung(mensch) as conn:
+            conn.execute("UPDATE bibliothek_version SET notiz = %s WHERE id = %s", (_text(notiz, 500), v))
+        return {"bib": bib, "version": v, "neu": "bib", "entwurf": False}
+    if ziel.startswith("d:"):
+        if bezeichnung.lower() == alt.lower():
+            raise Abgelehnt("Die neue und die bisherige Version brauchen verschiedene Bezeichnungen.")
+        with verbindung(mensch) as conn:
+            if conn.execute("SELECT 1 FROM bibliothek WHERE mensch = %s AND lower(name) = lower(%s)",
+                            (mensch, name)).fetchone():
+                raise Abgelehnt(f"Ein Dokument „{name}“ mit Versionen gibt es schon.")
+        z = zuordnen(mensch, ziel[2:], alt, name=name)
+        bib, sitzungen = z["bib"], z["sitzungen"]
+    else:
+        bib = _kennung(ziel[2:])
+    da = next((v for v in holen(mensch, bib)["versionen"] if v["bezeichnung"].lower() == bezeichnung.lower()), None)
+    if da:
+        return {"bib": bib, "version": str(da["id"]), "neu": "", "entwurf": da["entwurf"]}
+    v = version_anlegen(mensch, bib, bezeichnung, None, notiz)
+    with verbindung(mensch) as conn:
+        # Die Kopie der vorigen braucht es nicht: Gleich kommt die neue Datei.
+        conn.execute("DELETE FROM version_dokument WHERE mensch = %s AND version = %s", (mensch, v))
+        entwurf = _version(conn, mensch, v)["entwurf"]
+    return {"bib": bib, "version": v, "neu": "version", "entwurf": entwurf, "sitzungen": sitzungen}
+
+
+def freigabe_setzen(mensch: str, kennung: str, alle: str, plaetze: dict[str, str]) -> None:
+    """Die Freigabe eines Dokuments in einem Zug. `kennung`: `b:<id>` oder
+    `d:<id>`; beim einzelnen Dokument zählt nur, ob etwas gewählt ist."""
+    art, id_ = kennung[:2], _kennung(kennung[2:])
+    if art == "b:":
+        fuer_alle(mensch, id_, alle)
+    else:
+        dokument_fuer_alle(mensch, id_, bool(alle))
+    for ziel, version in plaetze.items():
+        if art == "b:":
+            freigeben(mensch, id_, ziel, version)
+        else:
+            freigeben_platz(mensch, ziel, id_, bool(version))
 
 
 def fuer_alle(mensch: str, bib: str, version: str) -> None:

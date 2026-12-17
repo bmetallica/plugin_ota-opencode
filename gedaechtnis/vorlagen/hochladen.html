@@ -1,0 +1,27 @@
+  <input type="file" id="dateiwahl" multiple hidden accept="{{ endungen }}">
+  <dialog id="hochladen" aria-labelledby="hochladen-titel" data-ziele="{{ ziele | tojson | forceescape }}" data-mb="{{ datei_mb }}" data-endungen="{{ endungen }}"
+    data-t-da="{{ t.version_da }}" data-t-gross="{{ t.datei_gross }}" data-t-art="{{ t.datei_art }}" data-t-laedt="{{ t.datei_laedt }}">
+    <form>
+      <h2 id="hochladen-titel">{{ t.hochladen }}</h2>
+      <p class="meldung" role="status" hidden></p>
+      <ul class="dateien-wahl"></ul>
+      <p class="leise" data-zeige="mehrere">{{ t.art_einzeln }}</p>
+      <fieldset class="wahl-art" data-zeige="ziele">
+        <label><input type="radio" name="art" value="neu"> {{ t.art_neu }}</label>
+        <label><input type="radio" name="art" value="version"> {{ t.version_von }}
+          <select name="ziel" aria-label="{{ t.version_von }}"></select></label>
+      </fieldset>
+      <label class="block" data-zeige="neu">{{ t.name }}<input name="name" maxlength="190" autocomplete="off"></label>
+      <label class="block" data-zeige="alt">{{ t.version_bisher }}<input name="alt" maxlength="80" value="1.0" autocomplete="off"></label>
+      <label class="block" data-zeige="fassung">{{ t.version_optional }}<input name="bezeichnung" maxlength="80" autocomplete="off"></label>
+      <p class="leise" data-zeige="da"></p>
+      <label class="block" data-zeige="notiz">{{ t.notiz_kurz }}<input name="notiz" maxlength="500" placeholder="{{ t.notiz }}" autocomplete="off"></label>
+      <label data-zeige="benutzen"><input type="checkbox" name="benutzen" checked> {{ t.gleich_benutzen }}</label>
+      <label class="block" data-zeige="freigabe">{{ t.freigeben_fuer }}<select name="freigabe">
+        <option value="">{{ t.noch_nicht }}</option>
+        <option value="alle">{{ t.frei_alle }}</option>
+        {% for p in plaetze %}<option value="{{ p.ziel }}">{{ p.name }} {{ p.zusatz }}</option>{% endfor %}
+      </select></label>
+      <div class="knoepfe ende"><button type="button" data-zu>{{ t.abbrechen }}</button><button class="haupt">{{ t.hochladen }}</button></div>
+    </form>
+  </dialog>

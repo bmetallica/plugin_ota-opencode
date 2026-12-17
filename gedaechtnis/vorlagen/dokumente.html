@@ -1,74 +1,41 @@
-  <main class="sitzung"{% if dokumente | selectattr("status", "in", ["wartet", "liest"]) | list %} data-verarbeitung{% endif %}>
-    <header>
-      <h2>{{ t.dokumente }}</h2>
-      <p class="leise">{{ t.dokumente_hinweis }}</p>
-      <p class="leise">{{ t.belegt.format(belegt=mb(dok_stand.belegt), grenze=mb(dok_stand.grenze), datei=mb(dok_stand.datei_grenze)) }}</p>
-    </header>
-
-    <section class="teil">
-      <h3>{{ t.bibliotheken }}</h3>
-      <p class="leise">{{ t.bibliotheken_hinweis }}</p>
-      {% if bibliotheken %}
-      <ul class="eintraege">
-        {% for b in bibliotheken %}
-        <li class="karte"><div class="zeile">
-          <a class="name" href="{{ query(s=bib_vorsatz ~ b.id) }}">{{ b.name }}</a>
-          {% if b.neueste %}<span class="art">{{ b.neueste }}</span>{% endif %}
-          <span class="leise">{{ t.versionen_n.format(n=b.versionen) }} ·
-            {% if b.fuer_alle %}{{ t.fuer_alle_plaetze_kurz }}{% elif b.plaetze %}{{ t.plaetze_n.format(n=b.plaetze) }}{% else %}{{ t.nicht_freigegeben }}{% endif %}</span>
-        </div>{% if b.beschreibung %}<p class="leise">{{ b.beschreibung }}</p>{% endif %}</li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-      <form class="inline umbruch" data-aktion="bib_anlegen">
-        <input name="name" placeholder="{{ t.bib_name }}" aria-label="{{ t.bib_name }}" maxlength="200" required>
-        <input name="bezeichnung" placeholder="{{ t.erste_version }}" aria-label="{{ t.erste_version }}" maxlength="80" required>
-        <button class="haupt">{{ t.bib_anlegen }}</button>
-      </form>
-    </section>
-
-    <section class="teil">
-      <h3>{{ t.einzelne }}</h3>
-      <p class="leise">{{ t.einzelne_hinweis }}</p>
-      {% include "ablage.html" %}
-      {% if dokumente %}
-      <datalist id="bibliotheken">{% for b in bibliotheken %}<option value="{{ b.name }}"></option>{% endfor %}</datalist>
-      <ul class="eintraege">
-        {% for d in dokumente %}
-        <li class="eintrag dokument" data-id="{{ d.id }}">
-          <div class="zeile">
-            <a class="name" href="{{ basis }}dokument/{{ d.id }}">{{ d.name }}</a>
-            {% include "dokument_stand.html" %}
-            <span class="rechts">
-              <label class="klein"><input type="checkbox" data-fuer-alle {% if d.fuer_alle %}checked{% endif %}> {{ t.fuer_alle }}</label>
-              <button class="klein gefahr" data-dok-loeschen data-frage="{{ t.dokument_loeschen_frage }}">{{ t.loeschen }}</button>
-            </span>
-          </div>
-          {% if d.fehler %}<p class="inhalt fehler">{{ d.fehler }}</p>{% endif %}
-          <p class="leise">
-            {% if d.fuer_alle %}{{ t.fuer_alle_hinweis }}{% elif d.freigaben or d.plaetze %}{{ t.freigaben_n.format(p=d.plaetze | length, n=d.freigaben) }}{% else %}{{ t.freigaben_keine }}{% endif %}
-            {% if d.geschwaerzt %} · {{ t.geschwaerzt_n.format(n=d.geschwaerzt) }}{% endif %}
-          </p>
-          <details class="plaetze"><summary>{{ t.dok_version_geben }}</summary>
-            <form class="inline umbruch" data-aktion="dokument_zuordnen">
-              <input type="hidden" name="dokument" value="{{ d.id }}">
-              <input name="name" placeholder="{{ t.bib_name }}" aria-label="{{ t.bib_name }}" list="bibliotheken" maxlength="200" required>
-              <input name="bezeichnung" placeholder="{{ t.version_beispiel }}" aria-label="{{ t.version_beispiel }}" maxlength="80" required>
-              <button>{{ t.zuordnen }}</button>
-            </form>
-            <p class="leise">{{ t.dok_version_geben_hinweis }}</p>
-          </details>
-          {% if not d.fuer_alle and plaetze %}
-          <details class="plaetze"><summary>{{ t.plaetze_waehlen }}</summary>
-            <ul>{% for p in plaetze %}
-              <li><label><input type="checkbox" data-dok-platz="{{ p.ziel }}" {% if p.ziel in d.plaetze %}checked{% endif %}> {{ p.name }}</label>
-                <span class="leise">{{ p.zusatz }} {{ t.platz_root if p.einer else t.platz_vorlage }}</span></li>
-            {% endfor %}</ul>
-          </details>
+  <main class="sitzung dokumente"{% if alle_dok | selectattr("liest") | list %} data-verarbeitung{% endif %}>
+    {% if alle_dok %}
+    <div class="leiste">
+      <input type="search" id="filter" placeholder="{{ t.filtern }}" aria-label="{{ t.filtern }}">
+      <button class="haupt" data-hochladen>+ {{ t.hochladen }}</button>
+    </div>
+    <ul class="dokliste">
+      {% for d in alle_dok %}
+      <li data-suche="{{ d.name }} {{ d.beschreibung }} {{ d.schluessel | join(' ') }}">
+        <a class="haupt-feld" href="{{ query(s=d.seite) }}">
+          <span class="name">{{ d.name }}</span>
+          {% if d.beschreibung %}<span class="leise">{{ d.beschreibung }}</span>{% endif %}
+        </a>
+        <span class="fassung">{% if d.neueste %}<span class="art">{{ d.neueste }}</span>{% endif %}
+          {% if d.versionen | length > 1 %}<span class="leise">{{ t.versionen_n.format(n=d.versionen | length) }}</span>{% endif %}</span>
+        <span class="frei">
+          {% if d.liest %}<span class="marke">{{ t.status_liest }} …</span>{% elif d.fehler %}<span class="marke fehler">{{ t.status_fehler }}</span>{% endif %}
+          {% if d.frei %}<span class="leise">{{ d.frei }}</span>{% elif d.sitzungen %}<span class="leise">{{ t.sitzungen_n.format(n=d.sitzungen) }}</span>{% else %}<span class="warn">{{ t.nicht_freigegeben }}</span>{% endif %}</span>
+        <details class="menue"><summary aria-label="{{ t.aktionen }}: {{ d.name }}">⋯</summary><div>
+          <button data-hochladen="{{ d.kennung }}">{{ t.version_neu }}</button>
+          <a href="{{ query(s=d.seite) }}&amp;freigabe=1">{{ t.freigabe_aendern }}</a>
+          {% if d.kennung.startswith("b:") %}
+          <button class="gefahr" data-aktion="bib_loeschen" data-bib="{{ d.id }}" data-frage="{{ t.bib_loeschen_frage.format(name=d.name) }}">{{ t.loeschen }}</button>
+          {% else %}
+          <button class="gefahr" data-aktion="dokument_loeschen" data-id="{{ d.id }}" data-frage="{{ t.dokument_loeschen_frage.format(name=d.name) }}">{{ t.loeschen }}</button>
           {% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}<p class="leise">{{ t.keine_dokumente }}</p>{% endif %}
-    </section>
+        </div></details>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="leise" id="filter-leer" hidden>{{ t.filter_leer }}</p>
+    {% else %}
+    <button class="ablage" data-hochladen>
+      <strong>{{ t.erstes_dokument }}</strong>
+      <span>{{ t.dokument_ablegen }}</span>
+      <span class="leise">{{ t.dokumente_hinweis }}</span>
+    </button>
+    {% endif %}
+    <p class="leise fuss">{{ t.belegt.format(belegt=mb(dok_stand.belegt), grenze=mb(dok_stand.grenze), datei=mb(dok_stand.datei_grenze)) }}</p>
   </main>
+  {% include "hochladen.html" %}

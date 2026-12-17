@@ -5,6 +5,7 @@ PDF von Hand, mit und ohne Textschicht.
 """
 from __future__ import annotations
 
+import functools
 import io
 import time
 import uuid
@@ -42,6 +43,7 @@ def _pdf(text: str | None) -> bytes:
     return aus.getvalue()
 
 
+@functools.lru_cache  # im ZIP stecken Zeitstempel: zweimal gebaut wäre nicht derselbe Inhalt
 def _docx() -> bytes:
     import docx
     d = docx.Document()

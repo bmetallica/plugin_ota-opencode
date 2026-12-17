@@ -310,3 +310,9 @@ END $$;
 ALTER TABLE bibliothek ADD COLUMN alle_versionen boolean NOT NULL DEFAULT false;
 ALTER TABLE bibliothek_platz ADD COLUMN alle_versionen boolean NOT NULL DEFAULT false;
 ALTER TABLE bibliothek_platz ADD CONSTRAINT fest_oder_alle CHECK (version IS NULL OR NOT alle_versionen);
+
+-- @abschnitt 6
+-- Beim Hochladen „opencode soll sie gleich benutzen“: Die Version wird aktiv,
+-- sobald alle ihre Dateien ausgelesen sind — nicht vorher, sonst fände
+-- opencode in der neuesten Version eine Weile nichts.
+ALTER TABLE bibliothek_version ADD COLUMN sobald_fertig boolean NOT NULL DEFAULT false;

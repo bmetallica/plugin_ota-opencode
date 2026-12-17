@@ -1,0 +1,105 @@
+{% set mehrere = d.kennung.startswith("b:") %}
+  <main class="sitzung dokumente"{% if d.liest %} data-verarbeitung{% endif %} data-dokument="{{ d.kennung }}">
+    <a class="zurueck" href="{{ query(s=dok_kennung) }}">← {{ t.alle_dokumente }}</a>
+    <header class="titel" {% if mehrere %}data-was="bib_aendern" data-bib="{{ d.id }}" data-beschreibung="{{ d.beschreibung }}"{% else %}data-was="dokument_umbenennen" data-id="{{ d.id }}"{% endif %} data-name="{{ d.name }}">
+      <div>
+        <h2><button class="feld" data-feld="name" title="{{ t.umbenennen }}">{{ d.name }}</button></h2>
+        {% if mehrere %}<button class="feld{% if not d.beschreibung %} leer-feld{% endif %}" data-feld="beschreibung" title="{{ t.bearbeiten }}">{{ d.beschreibung or t.bib_beschreibung }}</button>{% endif %}
+      </div>
+      <button class="haupt" data-hochladen="{{ d.kennung }}">+ {{ t.version_neu }}</button>
+      <details class="menue"><summary aria-label="{{ t.aktionen }}: {{ d.name }}">⋯</summary><div>
+        {% if not mehrere and bibliotheken %}
+        <button data-dialog="zuordnen" data-dokument="{{ d.id }}">{{ t.zuordnen_menue }}</button>
+        {% endif %}
+        {% if mehrere %}
+        <button class="gefahr" data-aktion="bib_loeschen" data-bib="{{ d.id }}" data-frage="{{ t.bib_loeschen_frage.format(name=d.name) }}">{{ t.loeschen }}</button>
+        {% else %}
+        <button class="gefahr" data-aktion="dokument_loeschen" data-id="{{ d.id }}" data-frage="{{ t.dokument_loeschen_frage.format(name=d.name) }}">{{ t.loeschen }}</button>
+        {% endif %}
+      </div></details>
+    </header>
+
+    <div class="satz{% if not d.frei %} offen{% endif %}">
+      <p>{% for text, fett in d.satz %}{% if fett %}<strong>{{ text }}</strong>{% else %}{{ text }}{% endif %}{% endfor %}
+        {% if d.sitzungen %}<span class="leise">{{ t.satz_sitzungen.format(n=d.sitzungen) }}</span>{% endif %}</p>
+      <button data-dialog="freigabe">{{ t.aendern if d.frei else t.freigeben }}</button>
+    </div>
+
+    <table class="versionen">
+      <thead><tr><th>{{ t.version_optional }}</th><th>{{ t.stand }}</th><th>{{ t.notiz_kurz }}</th><th>{{ t.datei }}</th><th></th><th></th></tr></thead>
+      {% for v in d.versionen %}
+      <tbody>
+        <tr data-was="version_aendern" data-version="{{ v.id }}" data-bezeichnung="{{ v.bezeichnung }}" data-stand="{{ v.stand.isoformat() }}" data-notiz="{{ v.notiz }}">
+          {% if mehrere %}
+          <td><button class="feld" data-feld="bezeichnung" title="{{ t.bearbeiten }}"><strong>{{ v.bezeichnung }}</strong></button></td>
+          <td><button class="feld" data-feld="stand" title="{{ t.bearbeiten }}">{{ v.stand.strftime("%d.%m.%Y") }}</button></td>
+          <td class="weit"><button class="feld{% if not v.notiz %} leer-feld{% endif %}" data-feld="notiz" data-beispiel="{{ t.notiz }}" title="{{ t.bearbeiten }}">{{ v.notiz or t.notiz_dazu }}</button></td>
+          {% else %}
+          <td><button class="feld leer-feld" data-feld="bezeichnung" data-einzeln="{{ d.id }}" data-datei="{{ d.name }}">{{ t.version_angeben }}</button></td>
+          <td class="leise">{{ v.stand.strftime("%d.%m.%Y") }}</td>
+          <td class="weit leise">–</td>
+          {% endif %}
+          <td class="weit">{% for x in v.dateien %}<div class="datei">
+            <a class="name" href="{{ basis }}dokument/{{ x.id }}" title="{{ t.herunterladen }}">{{ x.name }}</a>
+            <span class="leise">{{ mb(x.groesse) }}{% if x.status == 'fertig' and x.seiten %} · {{ t.seite_eine if x.seiten == 1 else t.seiten_n.format(n=x.seiten) }}{% endif %}{% if x.geschwaerzt %} · {{ t.geschwaerzt_n.format(n=x.geschwaerzt) }}{% endif %}</span>
+            {% if x.status == 'fehler' %}<span class="marke fehler">{{ t.status_fehler }}{% if x.fehler %}: {{ x.fehler }}{% endif %}</span>{% endif %}
+            {% if v.dateien | length > 1 %}<button class="klein gefahr" data-aktion="version_dokument_weg" data-version="{{ v.id }}" data-dokument="{{ x.id }}" data-frage="{{ t.version_dokument_weg_frage.format(v=v.bezeichnung) }}">{{ t.entfernen }}</button>{% endif %}
+          </div>{% else %}<span class="leise">{{ t.keine_dateien }}</span>{% endfor %}</td>
+          <td>
+            {% if v.dateien | selectattr("status", "in", ["wartet", "liest"]) | list %}<span class="marke">{{ t.status_liest }} …</span>
+            {% elif v.entwurf %}<span class="warn">{{ t.nicht_aktiv }}</span>
+              <button class="klein haupt" data-aktion="version_veroeffentlichen" data-version="{{ v.id }}">{{ t.aktivieren }}</button>
+            {% elif v.neueste and mehrere %}<span class="ok">{{ t.neueste }}</span>{% endif %}
+          </td>
+          <td>{% if mehrere %}<details class="menue"><summary aria-label="{{ t.aktionen }}: {{ v.bezeichnung }}">⋯</summary><div>
+            <button data-hochladen="{{ d.kennung }}" data-bezeichnung="{{ v.bezeichnung }}">{{ t.datei_ersetzen }}</button>
+            <button class="gefahr" data-aktion="version_loeschen" data-version="{{ v.id }}" data-frage="{{ t.version_loeschen_frage.format(v=v.bezeichnung) }}">{{ t.version_loeschen }}</button>
+          </div></details>{% endif %}</td>
+        </tr>
+      </tbody>
+      {% endfor %}
+    </table>
+  </main>
+
+  <dialog id="freigabe" aria-labelledby="freigabe-titel">
+    <form data-freigabe-setzen="{{ d.kennung }}">
+      <h2 id="freigabe-titel">{{ t.bib_freigabe }}</h2>
+      <p class="meldung" role="status" hidden></p>
+      {% macro wahl(name, wert, leer, fest) %}
+      <select name="{{ name }}">
+        <option value="">{{ leer }}</option>
+        {% if mehrere %}
+        <option value="neueste"{% if wert == "neueste" %} selected{% endif %}>{{ t.immer_neueste }}</option>
+        <option value="alle"{% if wert == "alle" %} selected{% endif %}>{{ t.alle_versionen }}</option>
+        {% if fest %}{% for v in d.versionen if not v.entwurf %}<option value="{{ v.id }}"{% if wert == v.id | string %} selected{% endif %}>{{ t.fest_auf.format(v=v.bezeichnung) }}</option>{% endfor %}{% endif %}
+        {% else %}<option value="an"{% if wert %} selected{% endif %}>{{ t.freigegeben }}</option>{% endif %}
+      </select>
+      {% endmacro %}
+      <label class="platz erste"><span><strong>{{ t.fuer_alle_plaetze }}</strong></span>{{ wahl("alle", d.alle, t.nicht_freigegeben, false) }}</label>
+      {% if plaetze %}
+      <div class="plaetze">
+        {% for p in plaetze %}
+        <label class="platz"><span>{{ p.name }} <span class="leise">{{ p.zusatz }} {{ t.platz_root if p.einer else t.platz_vorlage }}</span></span>
+          {{ wahl("p:" ~ p.ziel, d.plaetze.get(p.ziel, ""), t.wie_fuer_alle if d.alle else t.nicht_freigegeben, true) }}</label>
+        {% endfor %}
+      </div>
+      {% else %}<p class="leise">{{ t.keine_plaetze }}</p>{% endif %}
+      {% if mehrere %}<details class="mehr"><summary>{{ t.was_heisst_das }}</summary><p class="leise">{{ t.bib_freigabe_hinweis }}</p></details>{% endif %}
+      <div class="knoepfe ende"><button type="button" data-zu>{{ t.abbrechen }}</button><button class="haupt">{{ t.speichern }}</button></div>
+    </form>
+  </dialog>
+
+  {% if not mehrere and bibliotheken %}
+  <dialog id="zuordnen" aria-labelledby="zuordnen-titel">
+    <form data-aktion="dokument_zuordnen">
+      <h2 id="zuordnen-titel">{{ t.zuordnen_menue }}</h2>
+      <p class="meldung" role="status" hidden></p>
+      <input type="hidden" name="dokument">
+      <label class="block">{{ t.version_von }}<select name="name">{% for b in bibliotheken %}<option>{{ b }}</option>{% endfor %}</select></label>
+      <label class="block">{{ t.version_optional }}<input name="bezeichnung" placeholder="{{ t.version_beispiel }}" maxlength="80" autocomplete="off" required></label>
+      <p class="leise">{{ t.dok_version_geben_hinweis }}</p>
+      <div class="knoepfe ende"><button type="button" data-zu>{{ t.abbrechen }}</button><button class="haupt">{{ t.zuordnen }}</button></div>
+    </form>
+  </dialog>
+  {% endif %}
+  {% include "hochladen.html" %}

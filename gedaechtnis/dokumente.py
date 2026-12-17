@@ -63,9 +63,11 @@ def stand(mensch: str) -> dict[str, int]:
                 "datei_grenze": int(w["dokument_mb"]) * 1048576}
 
 
-def hochladen(mensch: str, name: str, daten: bytes, version: str | None = None) -> dict[str, Any]:
+def hochladen(mensch: str, name: str, daten: bytes, version: str | None = None,
+              allein: bool = False) -> dict[str, Any]:
     """Eine Datei einzeln oder in eine Version einer Bibliothek. Dort ersetzt
-    sie eine gleichen Namens. Gleicher Inhalt liegt nur einmal in der Datenbank."""
+    sie eine gleichen Namens, mit `allein` alles, was darin stand (so lädt die
+    Ansicht hoch: ein Dokument, je Version eine Datei). Gleicher Inhalt liegt nur einmal in der Datenbank."""
     name = re.sub(r"[\x00-\x1f/\\]", "_", (name or "").strip())[-200:] or "Dokument"
     typ = typ_von(name)
     w = einstellungen.werte()
@@ -99,13 +101,37 @@ def hochladen(mensch: str, name: str, daten: bytes, version: str | None = None) 
                          (mensch, len(daten)))
         if version:
             conn.execute("DELETE FROM version_dokument WHERE mensch = %s AND version = %s "
-                         "AND lower(name) = lower(%s)", (mensch, version, name))
+                         "AND (%s OR lower(name) = lower(%s))", (mensch, version, allein, name))
             conn.execute("INSERT INTO version_dokument (mensch, version, dokument, name) VALUES (%s, %s, %s, %s) "
                          "ON CONFLICT (version, dokument) DO UPDATE SET name = EXCLUDED.name",
                          (mensch, version, kennung, name))
             verwaiste_loeschen(conn, mensch)
     _wecker.set()
     return {"id": str(kennung), "name": name}
+
+
+def umbenennen(mensch: str, dok: str, name: str) -> None:
+    """Ein einzelnes Dokument. Die Endung bleibt, sie sagt beim Herunterladen,
+    was die Datei ist."""
+    name = re.sub(r"[\x00-\x1f/\\]", "_", (name or "").strip())[:190]
+    if not name:
+        raise Abgelehnt("Der Name fehlt.")
+    with verbindung(mensch) as conn:
+        z = conn.execute("SELECT typ FROM dokument WHERE mensch = %s AND id = %s AND einzeln", (mensch, dok)).fetchone()
+        if not z:
+            raise Abgelehnt("Dieses Dokument gibt es nicht (mehr).")
+        if not name.lower().endswith("." + z["typ"]):
+            name += "." + z["typ"]
+        conn.execute("UPDATE dokument SET name = %s WHERE id = %s", (name, dok))
+
+
+def bald_veroeffentlichen(mensch: str) -> None:
+    """Versionen, die auf ihre Dateien warten und sie jetzt alle haben. Ist
+    eine nicht lesbar, wartet die Version weiter: Der Mensch entscheidet."""
+    with verbindung(mensch) as conn:
+        conn.execute("UPDATE bibliothek_version v SET entwurf = false, sobald_fertig = false "
+                     "WHERE v.mensch = %s AND v.sobald_fertig AND NOT EXISTS (SELECT 1 FROM version_dokument x "
+                     "JOIN dokument d ON d.id = x.dokument WHERE x.version = v.id AND d.status <> 'fertig')", (mensch,))
 
 
 def verwaiste_loeschen(conn, mensch: str) -> None:
@@ -305,6 +331,7 @@ def einmal() -> int:
             conn.execute("UPDATE dokument SET status = CASE WHEN status = 'fertig' THEN status ELSE 'fehler' END, "
                          "fehler = %s, fassung = %s WHERE id = %s",
                          (f"Nicht verarbeitet ({type(exc).__name__}).", FASSUNG, dok["id"]))
+    bald_veroeffentlichen(str(dok["mensch"]))
     return 1
 
 

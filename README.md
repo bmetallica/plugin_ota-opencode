@@ -16,7 +16,7 @@ die Erinnerungen unter **opencode · Erinnerungen** in der Seitenleiste und im M
   OTA; opencode liest es nur. Angeheftetes kommt bei jedem Abruf mit, der Rest über die Suche.
 - **Überdauert**, wenn opencode einen langen Verlauf zusammenfasst, und wenn die Sitzung Tage
   später fortgesetzt wird (`opencode -c`).
-- **Dokumente und Bibliotheken** je Mensch, in **Versionen**. Je Arbeitsplatz gilt immer die neueste,
+- **Dokumente** je Mensch, in **Versionen**. Je Arbeitsplatz gilt immer die neueste,
   alle Versionen oder fest eine bestimmte. PDF (auch gescannt), Office, EPUB, HTML und mehr werden
   zu Markdown; Zugangsdaten im Text werden dabei entfernt. Aufbau und Suche orientieren sich an
   [docs-mcp-server](https://github.com/arabold/docs-mcp-server).
@@ -106,6 +106,7 @@ gedaechtnis/
   filter.py         was nicht hinein darf
   pflege.py         nächtlich: Ablauf, Nachholen der Embeddings
   ansicht.py        die Ansicht, die OTA einbettet
+  dokumentansicht.py  der Reiter „Dokumente“ darin
   schema.sql        Postgres mit pgvector und Row Level Security
 ```
 

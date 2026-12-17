@@ -7,14 +7,16 @@ const sprache = document.body.dataset.sprache || "de";
 const sitzung = () => document.querySelector(".sitzung")?.dataset.sitzung || "";
 
 function melden(text, fehler) {
-  const m = document.getElementById("meldung");
+  // In einem offenen Fenster steht die Meldung dort, sonst läge sie dahinter.
+  const m = document.querySelector("dialog[open] .meldung") || document.getElementById("meldung");
   if (!m || !text) return;
   m.textContent = text;
   m.hidden = false;
   m.classList.toggle("fehler", !!fehler);
 }
 
-async function senden(daten, nachher) {
+// Eine Änderung. Die Antwort, oder null — dann steht der Grund schon da.
+async function aktion(daten) {
   try {
     const r = await fetch(basis + "aktion", {
       method: "POST",
@@ -23,25 +25,34 @@ async function senden(daten, nachher) {
       credentials: "same-origin",
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) {
-      melden(j.meldung || j.detail || document.body.dataset.fehler, true);
-      return;
-    }
-    if (j.meldung) sessionStorage.setItem("gedaechtnis.meldung", j.meldung);
-    // Eine neue Bibliothek oder Version gleich öffnen, eine gelöschte verlassen.
-    if (j.s !== undefined || j.v !== undefined) {
-      const u = new URL(location.href);
-      if (j.s !== undefined) { u.searchParams.set("s", j.s); u.searchParams.delete("v"); }
-      if (j.v) u.searchParams.set("v", j.v);
-      else if (j.v === "") u.searchParams.delete("v");
-      location.href = u.href;
-      return;
-    }
-    if (nachher) nachher(j);
-    else location.reload();
+    if (r.ok && j.ok) return j;
+    melden(j.meldung || j.detail || document.body.dataset.fehler, true);
   } catch (e) {
     melden(document.body.dataset.fehler, true);
   }
+  return null;
+}
+
+async function senden(daten, nachher) {
+  const j = await aktion(daten);
+  if (!j) return;
+  if (j.meldung) sessionStorage.setItem("gedaechtnis.meldung", j.meldung);
+  // Ein neues Dokument oder eine neue Version gleich öffnen, ein gelöschtes verlassen.
+  if (j.s !== undefined || j.v !== undefined) {
+    oeffnen(j.s, j.v);
+    return;
+  }
+  if (nachher) nachher(j);
+  else location.reload();
+}
+
+function oeffnen(seite, version) {
+  const u = new URL(location.href);
+  u.searchParams.delete("freigabe");
+  if (seite !== undefined) { u.searchParams.set("s", seite); u.searchParams.delete("v"); }
+  if (version) u.searchParams.set("v", version);
+  else if (version === "") u.searchParams.delete("v");
+  location.href = u.href;
 }
 
 function formular(f) {
@@ -78,8 +89,8 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       if (b.dataset.frage && !confirm(b.dataset.frage)) return;
-      const { bib, version, dokument } = b.dataset;
-      senden({ was, bib, version, dokument }, (j) => {
+      const { bib, version, dokument, id } = b.dataset;
+      senden({ was, bib, version, dokument, id }, (j) => {
         if (j.weg) location.href = location.pathname + location.search.replace(/([?&])s=[^&]*&?/, "$1");
         else location.reload();
       });
@@ -107,74 +118,15 @@ document.addEventListener("DOMContentLoaded", () => {
     b.addEventListener("click", () => senden({ was: "zugriff_nehmen", quelle: b.dataset.zugriffNehmen }))
   })
 
-  // Dokumente: hochladen (eine Datei je Anfrage, der Name in einer Kopfzeile),
-  // „für alle Sitzungen“, Freigabe je Sitzung, löschen.
-  const datei = document.getElementById("hochladen");
-  const ablage = document.querySelector("[data-ablage]");
-  async function hochladen(dateien) {
-    const meldungen = [];
-    const ziel = ablage?.dataset.version ? "&version=" + ablage.dataset.version : "";
-    let fehler = false;
-    for (const d of dateien) {
-      melden(d.name + " …");
-      try {
-        const r = await fetch(basis + "dokument?sprache=" + sprache + ziel, {
-          method: "POST", body: d, credentials: "same-origin",
-          headers: { "X-OTA-Ansicht": "1", "X-Dateiname": encodeURIComponent(d.name),
-                     "Content-Type": "application/octet-stream" },
-        });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.ok) fehler = true;
-        meldungen.push(j.meldung || j.detail || (d.name + ": " + document.body.dataset.fehler));
-      } catch (e) {
-        fehler = true;
-        meldungen.push(d.name + ": " + document.body.dataset.fehler);
-      }
-    }
-    sessionStorage.setItem("gedaechtnis.meldung", meldungen.join(" · "));
-    if (fehler) sessionStorage.setItem("gedaechtnis.fehler", "1");
-    location.reload();
-  }
-  datei?.addEventListener("change", () => { if (datei.files.length) hochladen([...datei.files]); });
-  // Fallen lassen auf der ganzen Seite der Bibliothek, nicht nur auf der
-  // Fläche — daneben öffnete der Browser sonst die Datei selbst.
-  if (ablage) {
-    document.addEventListener("dragover", (ev) => { ev.preventDefault(); ablage.classList.add("ueber"); });
-    document.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) ablage.classList.remove("ueber"); });
-    document.addEventListener("drop", (ev) => {
-      ev.preventDefault();
-      ablage.classList.remove("ueber");
-      if (ev.dataTransfer?.files.length) hochladen([...ev.dataTransfer.files]);
-    });
-  }
-  document.querySelectorAll(".dokument").forEach((li) => {
-    li.querySelector("[data-fuer-alle]")?.addEventListener("change", (ev) => {
-      senden({ was: "dokument_fuer_alle", id: li.dataset.id, wert: ev.currentTarget.checked });
-    });
-    li.querySelectorAll("[data-dok-platz]").forEach((k) => k.addEventListener("change", () => {
-      senden({ was: "dokument_platz", id: li.dataset.id, ziel: k.dataset.dokPlatz, wert: k.checked }, () => {});
-    }));
-    const weg = li.querySelector("[data-dok-loeschen]");
-    weg?.addEventListener("click", () => {
-      if (confirm(weg.dataset.frage)) senden({ was: "dokument_loeschen", id: li.dataset.id });
-    });
-  });
   document.querySelectorAll("[data-freigabe]").forEach((k) => {
     k.addEventListener("change", () => senden({ was: "dokument_freigabe", id: k.dataset.freigabe, wert: k.checked }));
-  });
-  // Bibliotheken: für alle, oder je Arbeitsplatz die neueste bzw. eine feste Version.
-  document.querySelectorAll("[data-bib-alle]").forEach((k) => {
-    k.addEventListener("change", () => senden({ was: "bib_fuer_alle", bib: k.dataset.bibAlle, version: k.value }));
-  });
-  document.querySelectorAll("[data-bib-platz]").forEach((k) => {
-    k.addEventListener("change", () => senden({ was: "bib_freigabe", bib: k.dataset.bib, ziel: k.dataset.bibPlatz, version: k.value }));
   });
   // Solange etwas ausgelesen wird, regelmässig nachsehen.
   if (document.querySelector("[data-verarbeitung]")) {
     const nachsehen = () => {
       const a = document.activeElement;
       const tippt = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && a.type !== "file";
-      if (tippt || document.querySelector("details.neu[open]")) setTimeout(nachsehen, 4000);
+      if (tippt || document.querySelector("details.neu[open], details.menue[open], dialog[open]")) setTimeout(nachsehen, 4000);
       else location.reload();
     };
     setTimeout(nachsehen, 4000);

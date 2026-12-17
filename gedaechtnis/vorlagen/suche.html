@@ -1,8 +1,5 @@
   <main class="sitzung">
-    <header>
-      <h2>{{ t.suche }}</h2>
-      <p class="leise">{{ t.suche_hinweis }}</p>
-    </header>
+    <p class="leise">{{ t.suche_hinweis }}</p>
     <form method="get" class="suchfeld">
       <input type="hidden" name="s" value="{{ suche_kennung }}">
       <input type="hidden" name="sprache" value="{{ sprache }}">
@@ -13,8 +10,11 @@
           {% for p in plaetze %}<option value="{{ p.ziel }}"{% if such.als == p.ziel %} selected{% endif %}>{{ p.name }} {{ p.zusatz }}</option>{% endfor %}
           {% for x in alle_sitzungen %}<option value="s:{{ x.kennung }}"{% if such.als == "s:" ~ x.kennung %} selected{% endif %}>{{ t.sitzung }}: {{ x.eigener_titel or x.titel or x.kennung }}</option>{% endfor %}
         </select></label>
-        <input name="bib" value="{{ such.bib }}" placeholder="{{ t.bibliothek_optional }}" aria-label="{{ t.bibliothek_optional }}" list="bibs">
-        <datalist id="bibs">{% for b in bibliotheken %}<option>{{ b.name }}</option>{% endfor %}</datalist>
+        <label>{{ t.suche_in }} <select name="bib">
+          <option value="">{{ t.alle_dokumente }}</option>
+          {% for b in bibliotheken %}<option value="{{ b.name }}"{% if such.bib == b.name %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
+          {% for e in einzelne %}<option value="d:{{ e.name }}"{% if such.bib == "d:" ~ e.name %} selected{% endif %}>{{ e.name }}</option>{% endfor %}
+        </select></label>
         <input name="fassung" value="{{ such.fassung }}" placeholder="{{ t.version_optional }}" aria-label="{{ t.version_optional }}" size="14">
         <button class="haupt">{{ t.suchen }}</button>
       </div>

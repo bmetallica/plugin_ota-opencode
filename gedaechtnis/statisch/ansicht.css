@@ -37,7 +37,6 @@ code, pre { font-family: ui-monospace, "IBM Plex Mono", monospace; font-size: 12
 .liste .name { font-weight: 600; overflow-wrap: anywhere; }
 .liste .leise { overflow-wrap: anywhere; }
 .liste > button { margin: 12px 8px 4px; }
-.liste .haupt-link { border-bottom: 1px solid var(--edge); padding-bottom: 6px; margin-bottom: 4px; }
 .sitzung { background: var(--bay); border: 1px solid var(--edge); border-radius: 10px; padding: 14px 16px; min-width: 0; }
 .sitzung h2 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 10px; font-size: 13px; }
@@ -74,28 +73,90 @@ pre { white-space: pre-wrap; margin: 8px 0 0; color: var(--label); }
 .zugriff ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
 .zugriff li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .zugriff a { color: var(--accent); }
-.ablage { display: block; margin: 12px 0; padding: 22px; border: 2px dashed var(--edge); border-radius: 10px;
-  text-align: center; color: var(--mute); cursor: pointer; }
-.ablage:hover, .ablage.ueber { border-color: var(--accent); color: var(--text); }
-.dokument .name { font-weight: 600; overflow-wrap: anywhere; }
 .marke.fehler, .inhalt.fehler { color: var(--halt); }
-.teil { margin: 18px 0; }
-.teil h3 { margin: 0 0 4px; font-size: 15px; }
-.umbruch { flex-wrap: wrap; margin-top: 10px; }
-.knoepfe .umbruch { margin-top: 0; }
 .karte { border: 1px solid var(--edge); border-radius: var(--r); padding: 8px 10px; background: var(--ground); }
 .karte .name { font-weight: 600; overflow-wrap: anywhere; }
 .karte p { margin: 4px 0 0; }
-.karte a, .eintrag.dokument a, .zurueck { color: var(--accent); }
 .hinweis { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--well); }
 .hinweis p { margin: 0 0 8px; }
-.reiter { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; padding: 0; }
-.reiter a { display: block; padding: 4px 11px; border: 1px solid var(--edge-lit); border-radius: 99px; color: var(--text); text-decoration: none; }
-.reiter a:hover { border-color: var(--accent); }
-.reiter a[aria-current] { background: var(--bay-2); border-color: var(--accent); }
-.platz { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.plaetze { margin: 6px 0 0; }
-.plaetze ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .suchfeld { display: grid; gap: 8px; margin: 12px 0; }
 .suchfeld > input { width: 100%; font-size: 14px; padding: 8px 10px; }
 .treffer pre { max-height: 320px; overflow: auto; color: var(--text); }
+.liste .haupt-link { border-bottom: 1px solid var(--edge); padding-bottom: 6px; margin-bottom: 4px; }
+.haupt-reiter { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--edge); }
+.haupt-reiter a { padding: 8px 14px; color: var(--label); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.haupt-reiter a:hover { color: var(--text); }
+.haupt-reiter a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
+[hidden] { display: none !important; }
+
+/* Dokumente */
+.leiste { display: flex; gap: 8px; margin-bottom: 12px; }
+.leiste input { flex: 1; min-width: 0; padding: 7px 10px; }
+.fuss { margin: 14px 0 0; }
+.warn { color: var(--mute); font-size: 12.5px; }
+.ok { color: var(--ok); font-size: 12.5px; }
+.ablage { display: grid; gap: 6px; width: 100%; padding: 48px 22px; border: 2px dashed var(--edge-lit); border-radius: 10px; background: var(--well); text-align: center; }
+.ablage strong { font-size: 16px; }
+body.ueber::after { content: ""; position: fixed; inset: 6px; border: 3px dashed var(--accent); border-radius: 12px; pointer-events: none; }
+.dokliste { list-style: none; margin: 0; padding: 0; }
+.dokliste > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 170px) minmax(120px, 260px) 34px; gap: 12px; align-items: center; padding: 9px 4px; border-top: 1px solid var(--edge); }
+.dokliste > li:first-child { border-top: 0; }
+.dokliste > li:hover { background: var(--well); }
+.haupt-feld { display: grid; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.haupt-feld .name { font-weight: 600; }
+.haupt-feld:hover .name { color: var(--accent); }
+.zurueck { display: inline-block; margin-bottom: 8px; color: var(--accent); text-decoration: none; font-size: 13px; }
+.titel { display: flex; gap: 8px; align-items: flex-start; }
+.titel > div { flex: 1; min-width: 0; }
+.titel h2 { margin: 0; font-size: 20px; }
+.feld { display: inline-block; max-width: 100%; margin: 0 0 0 -6px; padding: 2px 6px; border-color: transparent; background: none; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.feld:hover { background: var(--bay-2); }
+.leer-feld { color: var(--mute); font-size: 12.5px; }
+.feld-eingabe { width: 100%; min-width: 90px; }
+.satz { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 14px 0; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--well); }
+.satz p { margin: 0; }
+.satz.offen { border-color: var(--accent); }
+.versionen { width: 100%; border-collapse: collapse; }
+.versionen th { padding: 6px 8px; color: var(--mute); font-size: 11.5px; font-weight: 600; text-align: left; text-transform: uppercase; letter-spacing: .05em; }
+.versionen td { padding: 6px 8px; vertical-align: middle; }
+.versionen tbody { border-top: 1px solid var(--edge); }
+.versionen .weit { width: 34%; }
+.datei { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
+.datei .name { color: var(--accent); overflow-wrap: anywhere; }
+.versionen .feld[data-feld=stand], .versionen .feld[data-feld=bezeichnung] { white-space: nowrap; }
+.versionen td.leise { white-space: nowrap; }
+.versionen td:last-child { width: 40px; }
+details.menue { position: relative; margin: 0; padding: 0; border: 0; background: none; }
+.menue summary { list-style: none; width: 32px; padding: 3px 0; border-radius: var(--r); text-align: center; font-size: 16px; line-height: 1.2; }
+.menue summary::-webkit-details-marker { display: none; }
+.menue summary:hover, .menue[open] summary { background: var(--bay-2); color: var(--text); }
+.menue summary:focus-visible { outline: 2px solid var(--accent); }
+.menue > div { position: absolute; z-index: 5; right: 0; top: 100%; display: grid; min-width: 210px; padding: 4px; border: 1px solid var(--edge-lit); border-radius: var(--r); background: var(--bay); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.menue > div > * { padding: 7px 10px; border: 0; border-radius: 5px; background: none; color: var(--text); font-size: 13px; text-align: left; text-decoration: none; }
+.menue > div > *:hover { background: var(--bay-2); }
+.menue > div > .gefahr { color: var(--halt); }
+dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 18px 20px; border: 1px solid var(--edge-lit); border-radius: 12px; background: var(--bay); color: var(--text); }
+dialog::backdrop { background: rgba(0, 0, 0, .55); }
+dialog h2 { margin: 0 0 12px; font-size: 17px; }
+dialog form { display: grid; gap: 12px; }
+dialog p { margin: 0; }
+dialog fieldset { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--r); }
+dialog .wahl-art { border: 0; padding: 0; }
+dialog .block { display: grid; gap: 4px; color: var(--label); font-size: 12.5px; }
+dialog .platz { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 10px; align-items: center; }
+dialog .plaetze { display: grid; gap: 8px; max-height: 40vh; overflow: auto; padding-top: 10px; border-top: 1px solid var(--edge); }
+dialog .mehr { margin: 0; }
+.dateien-wahl { margin: 0; padding: 8px 12px; list-style: none; border-radius: var(--r); background: var(--well); font-weight: 600; overflow-wrap: anywhere; max-height: 25vh; overflow: auto; }
+.ende { justify-content: flex-end; }
+@media (max-width: 700px) {
+  .dokliste > li { grid-template-columns: minmax(0, 1fr) 34px; gap: 2px 8px; }
+  .dokliste .haupt-feld { grid-column: 1; }
+  .dokliste .fassung, .dokliste .frei { grid-column: 1; }
+  .dokliste .menue { grid-column: 2; grid-row: 1; }
+  .satz { flex-wrap: wrap; }
+  .versionen thead { display: none; }
+  .versionen tbody tr { display: flex; flex-wrap: wrap; align-items: center; }
+  .versionen .weit { width: 100%; order: 1; }
+  .versionen td:last-child { margin-left: auto; }
+  dialog .platz { grid-template-columns: 1fr; gap: 4px; }
+}
