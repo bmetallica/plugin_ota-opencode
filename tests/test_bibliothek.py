@@ -180,6 +180,54 @@ def test_versionen_eines_dokuments(c):
     assert "not available" in frage("document_search", query="Prüfdruck", version="2")
 
 
+def test_versionsangabe_nachtraeglich(c):
+    m = _Mensch(c, "nora")
+    _, t = _platz2(c, m.id, "nora", "python")
+    r = c.post("/ansicht/dokument", headers={**m.kopf, "X-Dateiname": "Norm.md"}, content=b"# Norm\n\nMoment 12 Nm\n")
+    assert r.json()["ok"]
+    _fertig(m.id)
+    dok = str(dokumente.liste(m.id)[0]["id"])
+    dokumente.fuer_alle(m.id, dok, True)
+
+    def suche(**kw):
+        return _mcp(c, t, "document_search", query="Moment", ota_sitzung="n1", **kw)
+
+    assert "12 Nm" in suche()
+    # Einzeln → Bibliothek und Version, beide neu. Es gilt nun deren Freigabe.
+    m.tun("dokument_zuordnen", ok=False, dokument=dok, name="Normen", bezeichnung="latest")
+    j = m.tun("dokument_zuordnen", dokument=dok, name="Normen", bezeichnung="1.0")
+    bib, v1 = j["s"].removeprefix("_bib:"), j["v"]
+    assert dokumente.liste(m.id) == [] and "12 Nm" not in suche()
+    m.tun("bib_freigabe", bib=bib, ziel="v:python", version="neueste")
+    assert "version 1.0" in suche()
+    # Die Angabe umbenennen: gilt sofort, auch für eine feste Freigabe.
+    m.tun("bib_freigabe", bib=bib, ziel="v:python", version=v1)
+    m.tun("version_aendern", version=v1, bezeichnung="2024-A", stand="2024-05-01", notiz="Ausgabe Mai")
+    assert "version 2024-A" in suche()
+    m.tun("version_aendern", version=v1, bezeichnung="1.0", stand="2024-05-01", notiz="")
+    # Nur ein Dokument in eine andere Version: Sie entsteht als Entwurf.
+    m.tun("bib_freigabe", bib=bib, ziel="v:python", version="neueste")
+    m.hoch(v1, "Rest.md", "# Rest\n\nBleibt\n")
+    m.tun("dokument_zuordnen", ok=False, dokument=dok, version=v1, bezeichnung="1.0")
+    j = m.tun("dokument_zuordnen", dokument=dok, version=v1, bezeichnung="1.1")
+    assert "Entwurf" in j["meldung"] and "12 Nm" not in suche()
+    m.tun("version_veroeffentlichen", version=j["v"])
+    assert "version 1.1" in suche() and "12 Nm" not in suche(version="1.0")
+    # Gleicher Name am Ziel: nichts überschreiben.
+    m.hoch(v1, "Norm.md", "# Norm\n\nMoment 10 Nm\n")
+    m.tun("dokument_zuordnen", ok=False, dokument=dok, version=j["v"], bezeichnung="1.0")
+    assert "12 Nm" in suche()
+    # Die letzte Datei geht: Das wird gesagt.
+    m.tun("version_dokument_weg", version=v1, dokument=next(
+        str(d["id"]) for d in bibliothek.holen(m.id, bib, v1)["dokumente"] if d["name"] == "Norm.md"))
+    assert "1.1 ist jetzt leer" in m.tun("dokument_zuordnen", dokument=dok, version=j["v"], bezeichnung="1.0")["meldung"]
+    # Fremdes lässt sich nicht greifen.
+    f = _Mensch(c, "olaf")
+    f.tun("dokument_zuordnen", ok=False, dokument=dok, name="Meins", bezeichnung="1")
+    f.tun("dokument_zuordnen", ok=False, dokument=dok, version=v1, bezeichnung="9")
+    assert bibliothek.liste(f.id) == []
+
+
 def test_freigabe_ueberlebt_den_neustart(c, welt):
     m, _, _, _, _, _, root = welt
     _, neu = _platz2(c, m.id, "ida", "python")  # neue Kennung, gleiche Vorlage

@@ -228,6 +228,61 @@ def version_loeschen(mensch: str, version: str) -> None:
         verwaiste_loeschen(conn, mensch)
 
 
+def zuordnen(mensch: str, dok: str, bezeichnung: str, von: str = "", name: str = "") -> dict[str, Any]:
+    """Die Versionsangabe eines Dokuments nachträglich setzen: aus der Version
+    `von` in eine andere derselben Bibliothek, oder ein einzelnes Dokument in
+    die Bibliothek `name`. Was es noch nicht gibt, entsteht dabei — eine neue
+    Version neben vorhandenen als Entwurf, damit sie nicht unbemerkt zur
+    neuesten wird."""
+    bezeichnung, name = _text(bezeichnung, 80), _text(name, 200)
+    if not bezeichnung or bezeichnung.lower() in versionen.VERGEBEN:
+        raise Abgelehnt("Die Bezeichnung der Version fehlt oder ist nicht erlaubt.")
+    with verbindung(mensch) as conn:
+        if von:
+            quelle = _version(conn, mensch, von)
+            bib = quelle["bibliothek"]
+            d = conn.execute("SELECT dokument AS id, name FROM version_dokument WHERE mensch = %s AND version = %s "
+                             "AND dokument = %s", (mensch, quelle["id"], _kennung(dok))).fetchone()
+        else:
+            if not name:
+                raise Abgelehnt("Der Name der Bibliothek fehlt.")
+            d = conn.execute("SELECT id, name FROM dokument WHERE mensch = %s AND id = %s AND einzeln",
+                             (mensch, _kennung(dok))).fetchone()
+            b = conn.execute("SELECT id FROM bibliothek WHERE mensch = %s AND lower(name) = lower(%s)",
+                             (mensch, name)).fetchone()
+            bib = b["id"] if b else None
+        if not d:
+            raise Abgelehnt("Dieses Dokument gibt es nicht (mehr).")
+        if bib is None:
+            bib = str(uuid.uuid4())
+            conn.execute("INSERT INTO bibliothek (id, mensch, name) VALUES (%s, %s, %s)", (bib, mensch, name))
+        alle = _versionen(conn, mensch, bib)
+        ziel = next((v for v in alle if v["bezeichnung"].lower() == bezeichnung.lower()), None)
+        if ziel and von and ziel["id"] == quelle["id"]:
+            raise Abgelehnt(f"Das Dokument steht schon in „{ziel['bezeichnung']}“.")
+        if ziel and conn.execute("SELECT 1 FROM version_dokument WHERE version = %s AND (dokument = %s "
+                                 "OR lower(name) = lower(%s))", (ziel["id"], d["id"], d["name"])).fetchone():
+            raise Abgelehnt(f"In „{ziel['bezeichnung']}“ steht schon „{d['name']}“. Dort erst entfernen.")
+        if not ziel:
+            ziel = {"id": str(uuid.uuid4()), "bezeichnung": bezeichnung, "entwurf": bool(alle)}
+            conn.execute("INSERT INTO bibliothek_version (id, mensch, bibliothek, bezeichnung, entwurf) "
+                         "VALUES (%s, %s, %s, %s, %s)", (ziel["id"], mensch, bib, bezeichnung, bool(alle)))
+        conn.execute("INSERT INTO version_dokument (mensch, version, dokument, name) VALUES (%s, %s, %s, %s)",
+                     (mensch, ziel["id"], d["id"], d["name"]))
+        leer = ""
+        if von:
+            conn.execute("DELETE FROM version_dokument WHERE version = %s AND dokument = %s", (quelle["id"], d["id"]))
+            if not conn.execute("SELECT 1 FROM version_dokument WHERE version = %s", (quelle["id"],)).fetchone():
+                leer = quelle["bezeichnung"]
+        else:
+            # Ab jetzt gilt die Freigabe der Bibliothek.
+            conn.execute("UPDATE dokument SET einzeln = false, fuer_alle = false WHERE id = %s", (d["id"],))
+            conn.execute("DELETE FROM dokument_freigabe WHERE mensch = %s AND dokument = %s", (mensch, d["id"]))
+            conn.execute("DELETE FROM dokument_platz WHERE mensch = %s AND dokument = %s", (mensch, d["id"]))
+    return {"bib": str(bib), "version": str(ziel["id"]), "bezeichnung": ziel["bezeichnung"],
+            "entwurf": ziel["entwurf"], "leer": leer}
+
+
 def dokument_entfernen(mensch: str, version: str, dok: str) -> None:
     with verbindung(mensch) as conn:
         v = _version(conn, mensch, version)

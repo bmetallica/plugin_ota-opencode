@@ -32,6 +32,7 @@
       <p class="leise">{{ t.einzelne_hinweis }}</p>
       {% include "ablage.html" %}
       {% if dokumente %}
+      <datalist id="bibliotheken">{% for b in bibliotheken %}<option value="{{ b.name }}"></option>{% endfor %}</datalist>
       <ul class="eintraege">
         {% for d in dokumente %}
         <li class="eintrag dokument" data-id="{{ d.id }}">
@@ -48,6 +49,15 @@
             {% if d.fuer_alle %}{{ t.fuer_alle_hinweis }}{% elif d.freigaben or d.plaetze %}{{ t.freigaben_n.format(p=d.plaetze | length, n=d.freigaben) }}{% else %}{{ t.freigaben_keine }}{% endif %}
             {% if d.geschwaerzt %} · {{ t.geschwaerzt_n.format(n=d.geschwaerzt) }}{% endif %}
           </p>
+          <details class="plaetze"><summary>{{ t.dok_version_geben }}</summary>
+            <form class="inline umbruch" data-aktion="dokument_zuordnen">
+              <input type="hidden" name="dokument" value="{{ d.id }}">
+              <input name="name" placeholder="{{ t.bib_name }}" aria-label="{{ t.bib_name }}" list="bibliotheken" maxlength="200" required>
+              <input name="bezeichnung" placeholder="{{ t.version_beispiel }}" aria-label="{{ t.version_beispiel }}" maxlength="80" required>
+              <button>{{ t.zuordnen }}</button>
+            </form>
+            <p class="leise">{{ t.dok_version_geben_hinweis }}</p>
+          </details>
           {% if not d.fuer_alle and plaetze %}
           <details class="plaetze"><summary>{{ t.plaetze_waehlen }}</summary>
             <ul>{% for p in plaetze %}

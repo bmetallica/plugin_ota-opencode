@@ -301,6 +301,11 @@ def _bibliothek_aktion(mensch: str, was: str, body: dict[str, Any], t: dict[str,
     if was == "version_loeschen":
         bibliothek.version_loeschen(mensch, version)
         return {"v": "", "meldung": t["version_geloescht"]}
+    if was == "dokument_zuordnen":
+        z = bibliothek.zuordnen(mensch, w("dokument"), w("bezeichnung"), version, w("name"))
+        return {"s": BIBLIOTHEK + z["bib"], "v": z["version"], "meldung": " ".join(filter(None, (
+            t["zugeordnet"].format(v=z["bezeichnung"]), t["zugeordnet_entwurf"] if z["entwurf"] else "",
+            t["zugeordnet_leer"].format(v=z["leer"]) if z["leer"] else "")))}
     if was == "version_dokument_weg":
         bibliothek.dokument_entfernen(mensch, version, w("dokument"))
         return {"meldung": t["dokument_entfernt"]}
