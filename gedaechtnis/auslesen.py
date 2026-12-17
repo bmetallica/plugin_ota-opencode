@@ -99,11 +99,15 @@ def _xberg(daten: bytes, typ: str):
         text = str(exc)
         if "password" in text.lower() or "encrypt" in text.lower():
             raise Fehler("Die Datei ist mit einem Passwort geschützt.") from exc
+        print(f"{type(exc).__name__}: {text[:400]}", file=sys.stderr)
+        if "panic" in f"{type(exc).__name__} {text}".lower():  # die Bibliothek, nicht die Datei
+            raise Fehler("Das Auslesen ist abgestürzt. Die Ursache steht im Log des Dienstes.") from exc
         raise Fehler("Die Datei ist beschädigt oder hat ein unbekanntes Format.") from exc
     if not erg.results:
         text = " ".join(str(getattr(e, "message", e)) for e in erg.errors)
         if "password" in text.lower() or "encrypt" in text.lower():
             raise Fehler("Die Datei ist mit einem Passwort geschützt.")
+        print(text[:400], file=sys.stderr)
         raise Fehler("Die Datei ist beschädigt oder hat ein unbekanntes Format.")
     return erg.results[0]
 

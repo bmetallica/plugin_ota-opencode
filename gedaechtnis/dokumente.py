@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import resource
 import subprocess
@@ -37,6 +38,11 @@ FASSUNG = 1
 # Texterkennung braucht etwa eine Sekunde je gescannter Seite.
 ZEITLIMIT = 900
 SPEICHER_GRENZE = 2048 * 1024 * 1024
+# Die Bibliothek startet sonst je Prozessorkern mehrere Threads, und jeder
+# reserviert 64 MB Adressraum: Ab etwa 32 Kernen sprengt das die Grenze, und
+# kein PDF ist mehr lesbar.
+LESE_UMGEBUNG = {"TOKIO_WORKER_THREADS": "4", "RAYON_NUM_THREADS": "4", "OMP_THREAD_LIMIT": "4",
+                 "MALLOC_ARENA_MAX": "2"}
 
 _wecker = threading.Event()
 
@@ -234,7 +240,8 @@ def _grenzen() -> None:  # im Kindprozess, vor dem Start
 def _auslesen(daten: bytes, typ: str) -> list[dict[str, Any]]:
     try:
         p = subprocess.run([sys.executable, "-m", "gedaechtnis.auslesen", typ], input=daten,
-                           capture_output=True, timeout=ZEITLIMIT + 20, preexec_fn=_grenzen)
+                           capture_output=True, timeout=ZEITLIMIT + 20, preexec_fn=_grenzen,
+                           env={**os.environ, **LESE_UMGEBUNG})
     except subprocess.TimeoutExpired as exc:
         raise Abgelehnt("Das Auslesen dauerte zu lange.") from exc
     try:
@@ -242,7 +249,10 @@ def _auslesen(daten: bytes, typ: str) -> list[dict[str, Any]]:
     except ValueError:
         erg = {}
     if "seiten" not in erg:
-        raise Abgelehnt(erg.get("fehler") or "Das Auslesen ist abgebrochen (zu groß oder beschädigt).")
+        # Was der Mensch liest, ist allgemein; hier steht die Ursache.
+        log.warning("Auslesen gescheitert (%s, Ende %s): %s", typ, p.returncode,
+                    " ".join(p.stderr.decode("utf-8", "replace").split())[-600:] or "ohne Meldung")
+        raise Abgelehnt(erg.get("fehler") or "Das Auslesen ist abgebrochen. Die Ursache steht im Log des Dienstes.")
     return erg["seiten"]
 
 

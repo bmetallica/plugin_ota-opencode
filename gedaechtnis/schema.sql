@@ -316,3 +316,8 @@ ALTER TABLE bibliothek_platz ADD CONSTRAINT fest_oder_alle CHECK (version IS NUL
 -- sobald alle ihre Dateien ausgelesen sind — nicht vorher, sonst fände
 -- opencode in der neuesten Version eine Weile nichts.
 ALTER TABLE bibliothek_version ADD COLUMN sobald_fertig boolean NOT NULL DEFAULT false;
+
+-- @abschnitt 7
+-- Auf Rechnern mit vielen Prozessorkernen scheiterte jedes PDF (siehe
+-- LESE_UMGEBUNG in dokumente.py). Was nicht lesbar war, noch einmal versuchen.
+UPDATE dokument SET status = 'wartet', fehler = NULL WHERE status = 'fehler';

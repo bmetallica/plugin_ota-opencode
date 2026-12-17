@@ -255,3 +255,20 @@ def test_grenzen(c):
         assert _hoch(c, kopf, "klein.txt", "Kurzer Text über Tests".encode()).json()["ok"]
     finally:
         c.put("/ota/v1/konfiguration", headers=_dienst(), json={"dokument_mb": 25})
+
+
+def test_auslesen_unabhaengig_von_der_zahl_der_kerne(monkeypatch):
+    """Je Kern startete die Bibliothek Threads mit je 64 MB Adressraum; mit 32
+    Kernen war kein PDF mehr lesbar. Ohne LESE_UMGEBUNG reichen diese 600 MB
+    schon mit vier Kernen nicht."""
+    monkeypatch.setattr(dokumente, "SPEICHER_GRENZE", 600 * 1024 * 1024)
+    assert "Pumpe" in dokumente._auslesen(_pdf("Pumpe 2100"), "pdf")[0]["text"]
+
+
+def test_absturz_heisst_nicht_beschaedigt(monkeypatch, caplog):
+    monkeypatch.setattr(dokumente, "SPEICHER_GRENZE", 250 * 1024 * 1024)
+    monkeypatch.setattr(dokumente, "ZEITLIMIT", 20)
+    with pytest.raises(dokumente.Abgelehnt) as e:
+        dokumente._auslesen(_pdf("Pumpe 2100"), "pdf")
+    assert "beschädigt" not in str(e.value)
+    assert "Auslesen gescheitert (pdf" in caplog.text
