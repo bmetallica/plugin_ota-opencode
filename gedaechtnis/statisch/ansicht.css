@@ -160,3 +160,6 @@ dialog .mehr { margin: 0; }
   .versionen td:last-child { margin-left: auto; }
   dialog .platz { grid-template-columns: 1fr; gap: 4px; }
 }
+.fund { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; }
+.fundstellen p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.fundstellen mark { background: none; color: var(--accent); font-weight: 600; }

@@ -27,6 +27,7 @@ from .texte import TEXTE
 
 router = APIRouter(prefix="/ansicht")
 SUCHE = "_suche"
+JE_SEITE = 50  # Fundstellen
 _jinja = Environment(loader=FileSystemLoader(Path(__file__).parent / "vorlagen"),
                      autoescape=select_autoescape(["html"]))
 _STATISCH = Path(__file__).parent / "statisch"
@@ -109,6 +110,7 @@ def _suchen(request: Request, b: zugang.Betrachter) -> dict[str, Any]:
     oder einer Sitzung."""
     q = {k: (request.query_params.get(k) or "").strip()[:500] for k in ("q", "als", "bib", "fassung")}
     raus: dict[str, Any] = {**q, "fertig": bool(q["q"]), "treffer": [], "meldung": "", "roh": "",
+                            "fund": None, "alle": None, "je": JE_SEITE,
                             "einbettung": bool(einbettung.modell()) and einbettung.zustand()["erreichbar"]}
     if not q["q"]:
         return raus
@@ -119,8 +121,14 @@ def _suchen(request: Request, b: zugang.Betrachter) -> dict[str, Any]:
         nur = {"dokument": q["bib"][2:]} if q["bib"].startswith("d:") else {"bibliothek": q["bib"]}
         eintraege, hinweise = bibliothek.waehlen(bibliothek.sicht(b.mensch, sitzung, ziel), version=q["fassung"], **nur)
         raus["meldung"] = " ".join(hinweise)
+        alle = request.query_params.get("alle") or ""
+        if alle.isascii() and alle.isdigit():  # jede Fundstelle, ab dieser
+            raus["alle"] = min(int(alle), 10**6)
+            raus["fund"] = suche.fundstellen(b.mensch, eintraege, q["q"], raus["alle"], JE_SEITE)
+            return raus
         raus["treffer"] = suche.suchen(b.mensch, eintraege, q["q"])
-        raus["roh"] = mcp_dienst.treffer_text(raus["treffer"], hinweise)
+        raus["fund"] = suche.fundstellen(b.mensch, eintraege, q["q"])
+        raus["roh"] = mcp_dienst.treffer_text(raus["treffer"], hinweise, raus["fund"])
     except bibliothek.NichtGefunden as exc:
         raus["meldung"] = str(exc)
     return raus

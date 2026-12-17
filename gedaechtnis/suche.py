@@ -40,6 +40,8 @@ class _Begriff:
     lexeme: list[str]
     frage: str           # als tsquery
     folge: bool = False  # Wortfolge statt Wort
+    wort: str = ""       # wie in der Anfrage
+    verlangt: bool = True  # die ganze Frage als Wortfolge ist nur ein Pluspunkt
     df: int = 0
     idf: float = 0.0
 
@@ -75,13 +77,14 @@ def _begriffe(conn, anfrage: str) -> list[_Begriff]:
         if not lexeme:
             continue
         teile = [_lexem(x) + (":*" if _anfang(x) else "") for x in lexeme]
-        raus.append(_Begriff(lexeme, " | ".join(teile)))
+        raus.append(_Begriff(lexeme, " | ".join(teile), wort=z["w"]))
+    genannt = bool(folgen)
     if len(kern) >= 2 and not folgen:
         folgen = [anfrage]
     for f in folgen[:3]:
         q = conn.execute("SELECT phraseto_tsquery('simple', %s)::text AS q", (f,)).fetchone()["q"]
         if "<" in q:
-            raus.append(_Begriff([], q, folge=True))
+            raus.append(_Begriff([], q, folge=True, wort=" ".join(f.split()), verlangt=genannt))
     return raus
 
 
@@ -165,17 +168,22 @@ def _woerter(conn, mensch: str, dokumente: list[str], anfrage: str) -> list[tupl
     return raus[:KANDIDATEN]
 
 
+def _lesbar(eintraege: list[Eintrag]) -> dict[str, Eintrag]:
+    """Dieselbe Datei in zwei Bibliotheken: einmal suchen, einmal nennen."""
+    von: dict[str, Eintrag] = {}
+    for e in eintraege:
+        if e.seiten or e.status == "fertig":
+            von.setdefault(e.dokument, e)
+    return von
+
+
 def suchen(mensch: str, eintraege: list[Eintrag], anfrage: str, grenze: int = 6,
            vektor: list[list[float]] | None | bool = True) -> list[Ergebnis]:
     """`vektor`: True bettet die Anfrage ein; wer mehrmals dasselbe sucht, gibt
     das Ergebnis mit."""
     anfrage = (anfrage or "").strip()[:2000]
     grenze = max(1, min(int(grenze or 6), 20))
-    # Dieselbe Datei in zwei Bibliotheken: einmal suchen, einmal nennen.
-    von: dict[str, Eintrag] = {}
-    for e in eintraege:
-        if e.seiten or e.status == "fertig":
-            von.setdefault(e.dokument, e)
+    von = _lesbar(eintraege)
     if not re.search(r"\w", anfrage) or not von:
         return []
     dokumente = list(von)
@@ -212,6 +220,56 @@ def suchen(mensch: str, eintraege: list[Eintrag], anfrage: str, grenze: int = 6,
         knapp.append(e)
         laenge += len(e.text)
     return knapp
+
+
+@dataclass
+class Fundstellen:
+    """Wie oft alle Wörter der Anfrage zusammen vorkommen. `suchen` zeigt nur
+    das Beste davon; ohne diese Zahl hielte man das für alles."""
+    abschnitte: int = 0
+    seiten: int = 0
+    dokumente: int = 0
+    wort: str = ""  # das seltenste, für document_pages
+    liste: list[dict[str, Any]] = field(default_factory=list)
+
+
+MARKE_AN, MARKE_AUS = "\x02", "\x03"  # um die Wörter im Ausschnitt; im Text kommen sie nicht vor
+
+
+def fundstellen(mensch: str, eintraege: list[Eintrag], anfrage: str, ab: int = 0, grenze: int = 0) -> Fundstellen:
+    """Zählt; mit `grenze` dazu die Seiten ab `ab` in der Reihenfolge der
+    Dokumente, mit Ausschnitt."""
+    anfrage, von = (anfrage or "").strip()[:2000], _lesbar(eintraege)
+    if not re.search(r"\w", anfrage) or not von:
+        return Fundstellen()
+    dokumente = sorted(von, key=lambda d: (von[d].name.lower(), d))
+    with verbindung(mensch) as conn:
+        begriffe = [b for b in _begriffe(conn, anfrage) if b.verlangt]
+        if not begriffe:
+            return Fundstellen()
+        conn.execute("SET LOCAL enable_seqscan = off")  # wie in _woerter
+        wo = "mensch = %s AND dokument = ANY(%s::uuid[]) AND such_text @@ %s::tsquery"
+        werte = (mensch, dokumente, " & ".join(f"({b.frage})" for b in begriffe))
+        z = conn.execute("SELECT count(*) AS a, count(DISTINCT (dokument, seite)) AS s, "
+                         f"count(DISTINCT dokument) AS d FROM dokument_abschnitt WHERE {wo}", werte).fetchone()
+        raus = Fundstellen(z["a"], z["s"], z["d"], begriffe[-1].wort)
+        if raus.abschnitte and not begriffe[-1].folge:
+            raus.wort = min(begriffe, key=lambda b: conn.execute(
+                f"SELECT count(*) AS n FROM dokument_abschnitt WHERE {wo}",
+                (mensch, dokumente, b.frage)).fetchone()["n"]).wort
+        if raus.abschnitte and grenze:
+            oder = " | ".join(f"({b.frage})" for b in begriffe)
+            raus.liste = [{**x, "eintrag": von[str(x["dokument"])]} for x in conn.execute(
+                "SELECT t.dokument, t.seite, t.quelle, t.n, ts_headline('german', s.inhalt, %s::tsquery, %s) AS text "
+                "FROM (SELECT dokument, seite, min(quelle) AS quelle, count(*) AS n FROM dokument_abschnitt "
+                f"WHERE {wo} GROUP BY dokument, seite "
+                "ORDER BY array_position(%s::uuid[], dokument), seite OFFSET %s LIMIT %s) t "
+                "JOIN dokument_seite s ON s.dokument = t.dokument AND s.nummer = t.seite AND s.mensch = %s "
+                "ORDER BY array_position(%s::uuid[], t.dokument), t.seite",
+                (oder, f"StartSel={MARKE_AN}, StopSel={MARKE_AUS}, MaxFragments=3, MaxWords=30, MinWords=12, "
+                       'FragmentDelimiter=" … "',
+                 *werte, dokumente, max(0, ab), grenze, mensch, dokumente)).fetchall()]
+    return raus
 
 
 def _gruppen(treffer: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:

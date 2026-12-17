@@ -1,6 +1,6 @@
   <main class="sitzung">
     <p class="leise">{{ t.suche_hinweis }}</p>
-    <form method="get" class="suchfeld">
+    <form method="get" class="suchfeld" id="suchfeld">
       <input type="hidden" name="s" value="{{ suche_kennung }}">
       <input type="hidden" name="sprache" value="{{ sprache }}">
       <input type="hidden" name="thema" value="{{ thema }}">
@@ -21,7 +21,28 @@
     </form>
     {% if such.fertig %}
       {% if such.meldung %}<p class="hinweis">{{ such.meldung }}</p>{% endif %}
-      {% if such.treffer %}
+      {% set f = such.fund %}
+      {% if such.alle is not none and f %}
+      <div class="fund"><span>{{ t.fund_n.format(a=f.abschnitte, s=f.seiten) }}</span>
+        <button form="suchfeld">{{ t.fund_beste }}</button></div>
+      <ol class="eintraege fundstellen">
+        {% for x in f.liste %}
+        <li class="karte">
+          <div class="zeile"><span class="name">{{ x.eintrag.name }}</span>
+            {% if x.eintrag.bibliothek %}<span class="art">{{ x.eintrag.bibliothek }} {{ x.eintrag.version }}</span>{% endif %}
+            <span class="leise">{{ x.quelle or t.seite_n.format(n=x.seite) }}</span></div>
+          <p>{{ x.text | e | replace("\x02", "<mark>" | safe) | replace("\x03", "</mark>" | safe) }}</p>
+        </li>
+        {% endfor %}
+      </ol>
+      {% if f.seiten > such.je %}<div class="fund">
+        {% if such.alle %}<button form="suchfeld" name="alle" value="{{ [such.alle - such.je, 0] | max }}">{{ t.zurueck }}</button>{% endif %}
+        <span class="leise">{{ t.fund_bereich.format(a=such.alle + 1, b=such.alle + f.liste | length, n=f.seiten) }}</span>
+        {% if such.alle + such.je < f.seiten %}<button form="suchfeld" name="alle" value="{{ such.alle + such.je }}">{{ t.weiter }}</button>{% endif %}
+      </div>{% endif %}
+      {% elif such.treffer %}
+      {% if f and f.abschnitte %}<div class="fund"><span>{{ t.fund_n.format(a=f.abschnitte, s=f.seiten) }} {{ t.fund_hier }}</span>
+        <button form="suchfeld" name="alle" value="0">{{ t.fund_alle }}</button></div>{% endif %}
       <ol class="eintraege treffer">
         {% for e in such.treffer %}
         <li class="karte">
@@ -35,6 +56,6 @@
       </ol>
       <details class="vorschau"><summary>{{ t.suche_roh }}</summary><pre>{{ such.roh }}</pre></details>
       {% elif not such.meldung %}<p class="leise">{{ t.suche_nichts }}</p>{% endif %}
-      {% if not such.einbettung %}<p class="leise">{{ t.suche_ohne_einbettung }}</p>{% endif %}
+      {% if such.alle is none and not such.einbettung %}<p class="leise">{{ t.suche_ohne_einbettung }}</p>{% endif %}
     {% endif %}
   </main>

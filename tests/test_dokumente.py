@@ -13,7 +13,7 @@ import zipfile
 
 import pytest
 
-from gedaechtnis import auslesen, dokumente, filter, markdown
+from gedaechtnis import auslesen, bibliothek, dokumente, filter, markdown, mcp_dienst, suche
 
 from conftest import _ansicht, _dienst, _mcp, _platz
 
@@ -272,3 +272,40 @@ def test_absturz_heisst_nicht_beschaedigt(monkeypatch, caplog):
         dokumente._auslesen(_pdf("Pumpe 2100"), "pdf")
     assert "beschädigt" not in str(e.value)
     assert "Auslesen gescheitert (pdf" in caplog.text
+
+
+def test_fundstellen_alle_statt_nur_die_besten(c):
+    m = str(uuid.uuid4())
+    platz, token = _platz(c, m, "rosa")
+    kopf = {**_ansicht(m, "rosa", [platz]), "X-OTA-Ansicht": "1"}
+    buch = "\n\n".join(f"# Kapitel {i}\n\n" + ("Rolf geht <b>an Bord</b>." if i % 2 else "Das Meer ist ruhig.")
+                       for i in range(1, 121))
+    assert _hoch(c, kopf, "Roman.md", buch.encode()).json()["ok"]
+    dok = str(_warten(c, kopf, 1)[0]["id"])
+    dokumente.fuer_alle(m, dok, True)
+    sicht = bibliothek.sicht(m, "", "p:" + platz)
+    eintraege, _ = bibliothek.waehlen(sicht)
+    f = suche.fundstellen(m, eintraege, "Rolf", 0, 50)
+    assert (f.abschnitte, f.seiten, f.dokumente, f.wort, len(f.liste)) == (60, 60, 1, "rolf", 50)
+    assert [x["seite"] for x in f.liste[:3]] == [1, 3, 5] and "\x02Rolf\x03" in f.liste[0]["text"]
+    assert len(suche.fundstellen(m, eintraege, "Rolf", 50, 50).liste) == 10
+    # Alle Wörter zusammen; das seltenste für document_pages. Fremde sehen nichts.
+    assert suche.fundstellen(m, eintraege, "Rolf Meer").abschnitte == 0
+    assert suche.fundstellen(m, eintraege, "Kapitel Rolf").wort == "rolf"
+    assert suche.fundstellen(str(uuid.uuid4()), eintraege, "Rolf", 0, 50).abschnitte == 0
+    # Das Modell erfährt, dass es mehr gibt — aber nur, wenn es mehr gibt.
+    text = mcp_dienst.treffer_text(suche.suchen(m, eintraege, "Rolf"), [], f)
+    assert "60 passages on 60 pages" in text and 'contains="rolf"' in text
+    eins = suche.suchen(m, eintraege, "Kapitel 120")
+    assert "Only the best" not in mcp_dienst.treffer_text(eins, [], suche.Fundstellen(1, 1, 1, "120"))
+    antwort = _mcp(c, token, "document_search", query="Rolf", ota_sitzung="ses_F")
+    assert "60 passages on 60 pages" in antwort
+    assert "60 pages containing" in _mcp(c, token, "document_pages", document="Roman", contains="rolf",
+                                         ota_sitzung="ses_F")
+    # Die Ansicht: Hinweis, dann alle; der Text bleibt Text.
+    seite = f"/ansicht/konto?s=_suche&q=Rolf&als=p:{platz}"
+    r = c.get(seite, headers=kopf).text
+    assert "in 60 Abschnitten auf 60 Seiten" in r and 'name="alle" value="0"' in r
+    r = c.get(seite + "&alle=0", headers=kopf).text
+    assert "<mark>Rolf</mark>" in r and "<b>an Bord" not in r and 'value="50"' in r
+    assert "51 bis 60 von 60" in c.get(seite + "&alle=50", headers=kopf).text

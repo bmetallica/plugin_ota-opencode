@@ -186,7 +186,7 @@ def document_search(ctx: Context,
                     query: Annotated[str, Field(description="What to look for, in words likely used in the documents")],
                     library: Bibliothek = "", version: Fassung = "",
                     document: Annotated[str, Field(description="Optional: only in this document")] = "",
-                    limit: Annotated[int, Field(description="Max results")] = 6,
+                    limit: Annotated[int, Field(description="Max results, up to 20")] = 6,
                     ota_sitzung: Sitzung = "", ota_titel: Sitzung = "", ota_verzeichnis: Sitzung = "") -> str:
     """Search the documents the user shared (manuals, guidelines, specs, spreadsheets), ranked by
     relevance. Use it for questions about facts or rules that are not about this session's work.
@@ -201,14 +201,22 @@ def document_search(ctx: Context,
         eintraege, hinweise = bibliothek.waehlen(s, library, version, document)
     except bibliothek.NichtGefunden as exc:
         return str(exc)
-    return treffer_text(suche.suchen(wer.mensch, eintraege, query, limit), hinweise)
+    return treffer_text(suche.suchen(wer.mensch, eintraege, query, limit), hinweise,
+                        suche.fundstellen(wer.mensch, eintraege, query))
 
 
-def treffer_text(treffer: list[suche.Ergebnis], hinweise: list[str]) -> str:
+def treffer_text(treffer: list[suche.Ergebnis], hinweise: list[str],
+                 fund: suche.Fundstellen | None = None) -> str:
     """Genau das, was das Modell bekommt — auch für „Suche ausprobieren“."""
     kopf = "".join(h + "\n" for h in hinweise)
     if not treffer:
         return kopf + "Nothing found in the documents."
+    # Sonst hielte das Modell die besten Stellen für alle.
+    if fund and fund.seiten > len({(t.eintrag.dokument, t.seite) for t in treffer}):
+        kopf += (f"Only the best matches are shown. The words occur in {fund.abschnitte} passages on {fund.seiten} "
+                 f"pages" + (f" of {fund.dokumente} documents" if fund.dokumente > 1 else "")
+                 + f'. If the answer needs all of them, use document_pages with contains="{fund.wort}"'
+                 + (" for each document" if fund.dokumente > 1 else "") + ".\n")
     teile = []
     for t in treffer:
         stelle = f"page {t.seite}" + (f" ({t.quelle})" if t.quelle and t.quelle != f"S. {t.seite}" else "")
