@@ -79,3 +79,23 @@ pre { white-space: pre-wrap; margin: 8px 0 0; color: var(--label); }
 .ablage:hover, .ablage.ueber { border-color: var(--accent); color: var(--text); }
 .dokument .name { font-weight: 600; overflow-wrap: anywhere; }
 .marke.fehler, .inhalt.fehler { color: var(--halt); }
+.teil { margin: 18px 0; }
+.teil h3 { margin: 0 0 4px; font-size: 15px; }
+.umbruch { flex-wrap: wrap; margin-top: 10px; }
+.knoepfe .umbruch { margin-top: 0; }
+.karte { border: 1px solid var(--edge); border-radius: var(--r); padding: 8px 10px; background: var(--ground); }
+.karte .name { font-weight: 600; overflow-wrap: anywhere; }
+.karte p { margin: 4px 0 0; }
+.karte a, .eintrag.dokument a, .zurueck { color: var(--accent); }
+.hinweis { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--well); }
+.hinweis p { margin: 0 0 8px; }
+.reiter { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; padding: 0; }
+.reiter a { display: block; padding: 4px 11px; border: 1px solid var(--edge-lit); border-radius: 99px; color: var(--text); text-decoration: none; }
+.reiter a:hover { border-color: var(--accent); }
+.reiter a[aria-current] { background: var(--bay-2); border-color: var(--accent); }
+.platz { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.plaetze { margin: 6px 0 0; }
+.plaetze ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.suchfeld { display: grid; gap: 8px; margin: 12px 0; }
+.suchfeld > input { width: 100%; font-size: 14px; padding: 8px 10px; }
+.treffer pre { max-height: 320px; overflow: auto; color: var(--text); }

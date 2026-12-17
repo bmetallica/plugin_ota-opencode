@@ -16,13 +16,14 @@ die Erinnerungen unter **opencode · Erinnerungen** in der Seitenleiste und im M
   OTA; opencode liest es nur. Angeheftetes kommt bei jedem Abruf mit, der Rest über die Suche.
 - **Überdauert**, wenn opencode einen langen Verlauf zusammenfasst, und wenn die Sitzung Tage
   später fortgesetzt wird (`opencode -c`).
-- **Dokumente** je Mensch (PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, HTML, TXT, MD, CSV …), je Sitzung
-  oder für alle freigegeben. opencode durchsucht sie und nennt die Quelle. Zugangsdaten im Text
-  werden beim Auslesen entfernt.
-- **Sieben Werkzeuge über MCP**, knapp beschrieben für lokale Modelle: `memory_recall`,
+- **Dokumente und Bibliotheken** je Mensch, in **Versionen**. Je Arbeitsplatz gilt immer die neueste,
+  alle Versionen oder fest eine bestimmte. PDF (auch gescannt), Office, EPUB, HTML und mehr werden
+  zu Markdown; Zugangsdaten im Text werden dabei entfernt. Aufbau und Suche orientieren sich an
+  [docs-mcp-server](https://github.com/arabold/docs-mcp-server).
+- **Zehn Werkzeuge über MCP**, knapp beschrieben für lokale Modelle: `memory_recall`,
   `memory_search`, `memory_save`, `memory_update`, `memory_forget`, `document_search`,
-  `document_list`.
-- **Suche**: Wortsuche, auf Wunsch zusammen mit Embeddings von einem OpenAI-kompatiblen Server
+  `document_list`, `document_versions`, `document_pages`, `document_read`.
+- **Suche** nach Relevanz: Wortsuche (bei Dokumenten BM25), auf Wunsch zusammen mit Embeddings von einem OpenAI-kompatiblen Server
   (vLLM, llama.cpp, auch hinter llama-swap). Präfixe für Modelle wie nomic-embed-text sind
   einstellbar.
 - **Datenschutz**:
@@ -95,8 +96,12 @@ gedaechtnis/
   ota.py            der Vertrag mit OTA (Schnittstelle 1)
   zugang.py         Tokens der Arbeitsplätze, Signaturen von OTA
   speicher.py       Speichern, Suchen, Ändern; Trennung je Sitzung; Hauptgedächtnis
-  dokumente.py      Dokumente: Bibliothek, Freigaben, Verarbeitung, Suche
-  auslesen.py       Text aus Dateien, im eigenen Prozess mit Grenzen
+  dokumente.py      Dokumente: Hochladen, Verarbeitung, Freigaben
+  bibliothek.py     Bibliotheken, Versionen, was eine Sitzung davon sieht
+  versionen.py      Versionen ordnen und auflösen (18.x, ^18.2 …)
+  suche.py          Relevanzsuche in Dokumenten, Seiten lesen
+  auslesen.py       Dateien nach Markdown (Xberg), im eigenen Prozess mit Grenzen
+  markdown.py       Markdown in Kapitel und Abschnitte zerlegen
   einbettung.py     Embeddings (OpenAI-kompatibel)
   filter.py         was nicht hinein darf
   pflege.py         nächtlich: Ablauf, Nachholen der Embeddings
@@ -107,3 +112,8 @@ gedaechtnis/
 ## Lizenz
 
 Apache-2.0, wie OTA. Siehe [LICENSE](LICENSE).
+
+Das Image enthält unter anderem [Xberg](https://pypi.org/project/xberg/) (MIT) und
+[Tesseract](https://github.com/tesseract-ocr/tesseract) mit den Sprachdaten für Deutsch und Englisch
+(Apache-2.0). Die Idee der versionierten Bibliotheken und der Relevanzsuche stammt von
+[docs-mcp-server](https://github.com/arabold/docs-mcp-server) (MIT); Code daraus ist nicht enthalten.

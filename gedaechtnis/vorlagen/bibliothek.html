@@ -1,0 +1,110 @@
+  <main class="sitzung"{% if bib.dokumente | selectattr("status", "in", ["wartet", "liest"]) | list %} data-verarbeitung{% endif %}>
+    <p class="leise"><a class="zurueck" href="{{ query(s=dok_kennung) }}">← {{ t.dokumente }}</a></p>
+    <header>
+      <h2>{{ bib.name }}</h2>
+      <div class="knoepfe">
+        <form class="inline umbruch" data-aktion="bib_aendern">
+          <input type="hidden" name="bib" value="{{ bib.id }}">
+          <input name="name" value="{{ bib.name }}" aria-label="{{ t.bib_name }}" maxlength="200" required>
+          <input name="beschreibung" value="{{ bib.beschreibung }}" placeholder="{{ t.bib_beschreibung }}" aria-label="{{ t.bib_beschreibung }}" maxlength="500" size="40">
+          <button>{{ t.speichern }}</button>
+        </form>
+        <button class="gefahr" data-aktion="bib_loeschen" data-bib="{{ bib.id }}" data-frage="{{ t.bib_loeschen_frage }}">{{ t.bib_loeschen }}</button>
+      </div>
+    </header>
+
+    <section class="zugriff">
+      <h3>{{ t.bib_freigabe }}</h3>
+      <p class="leise">{{ t.bib_freigabe_hinweis }}</p>
+      {% set alle = ("alle" if bib.alle_versionen else "neueste") if bib.fuer_alle else "" %}
+      <label class="platz"><span class="name">{{ t.fuer_alle_plaetze }}</span>
+        <select data-bib-alle="{{ bib.id }}">
+          <option value="">{{ t.nicht_freigegeben }}</option>
+          <option value="neueste"{% if alle == "neueste" %} selected{% endif %}>{{ t.immer_neueste }}</option>
+          <option value="alle"{% if alle == "alle" %} selected{% endif %}>{{ t.alle_versionen }}</option>
+        </select></label>
+      {% if plaetze %}
+      <ul>
+        {% for p in plaetze %}{% set w = bib.plaetze.get(p.ziel, "") %}
+        <li><label class="platz"><span class="name">{{ p.name }}</span>
+            <span class="leise">{{ p.zusatz }} {{ t.platz_root if p.einer else t.platz_vorlage }}</span>
+            <select data-bib-platz="{{ p.ziel }}" data-bib="{{ bib.id }}">
+              <option value="">{{ t.wie_fuer_alle if bib.fuer_alle else t.nicht_freigegeben }}</option>
+              <option value="neueste"{% if w == "neueste" %} selected{% endif %}>{{ t.immer_neueste }}</option>
+              <option value="alle"{% if w == "alle" %} selected{% endif %}>{{ t.alle_versionen }}</option>
+              {% for v in bib.versionen if not v.entwurf %}
+              <option value="{{ v.id }}"{% if w == v.id | string %} selected{% endif %}>{{ t.fest_auf.format(v=v.bezeichnung) }}</option>
+              {% endfor %}
+            </select></label></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="leise">{{ t.keine_plaetze }}</p>{% endif %}
+    </section>
+
+    <section class="teil">
+      <h3>{{ t.versionen }}</h3>
+      <ul class="reiter">
+        {% for v in bib.versionen %}
+        <li><a href="{{ query(s=bib_vorsatz ~ bib.id, v=v.id) }}"{% if bib.version and v.id == bib.version.id %} aria-current="true"{% endif %}>{{ v.bezeichnung }}
+          {% if v.entwurf %}<span class="marke">{{ t.entwurf }}</span>{% elif v.id | string == bib.neueste %}<span class="marke">{{ t.neueste }}</span>{% endif %}</a></li>
+        {% endfor %}
+      </ul>
+      <details class="neu">
+        <summary>{{ t.version_neu }}</summary>
+        <form data-aktion="version_anlegen">
+          <p class="leise">{{ t.version_neu_hinweis }}</p>
+          <input type="hidden" name="bib" value="{{ bib.id }}">
+          <div class="zeile">
+            <label>{{ t.bezeichnung }} <input name="bezeichnung" maxlength="80" required></label>
+            <label>{{ t.stand }} <input name="stand" type="date" value="{{ heute }}"></label>
+            <label>{{ t.uebernehmen_von }} <select name="von">{% for v in bib.versionen %}<option value="{{ v.id }}">{{ v.bezeichnung }}</option>{% endfor %}</select></label>
+          </div>
+          <input name="notiz" placeholder="{{ t.notiz }}" aria-label="{{ t.notiz }}" maxlength="500">
+          <div class="zeile"><button class="haupt">{{ t.version_anlegen }}</button></div>
+        </form>
+      </details>
+    </section>
+
+    {% if bib.version %}{% set v = bib.version %}
+    <section class="teil">
+      <h3>{{ t.version_titel.format(v=v.bezeichnung) }} <span class="leise">{{ t.stand }} {{ v.stand.strftime("%d.%m.%Y") }}</span></h3>
+      {% if v.notiz %}<p class="leise">{{ v.notiz }}</p>{% endif %}
+      {% if v.entwurf %}
+      <div class="hinweis">
+        <p>{{ t.entwurf_hinweis }}</p>
+        <button class="haupt" data-aktion="version_veroeffentlichen" data-version="{{ v.id }}">{{ t.veroeffentlichen }}</button>
+      </div>
+      {% endif %}
+      {% with ablage_version = v.id %}{% include "ablage.html" %}{% endwith %}
+      <p class="leise">{{ t.ersetzen_hinweis }}</p>
+      {% if bib.dokumente %}
+      <ul class="eintraege">
+        {% for d in bib.dokumente %}
+        <li class="karte">
+          <div class="zeile">
+            <a class="name" href="{{ basis }}dokument/{{ d.id }}">{{ d.name }}</a>
+            {% include "dokument_stand.html" %}
+            <span class="rechts"><button class="klein gefahr" data-aktion="version_dokument_weg" data-version="{{ v.id }}" data-dokument="{{ d.id }}" data-frage="{{ t.version_dokument_weg_frage.format(v=v.bezeichnung) }}">{{ t.entfernen }}</button></span>
+          </div>
+          {% if d.fehler %}<p class="inhalt fehler">{{ d.fehler }}</p>{% endif %}
+          {% if d.geschwaerzt %}<p class="leise">{{ t.geschwaerzt_n.format(n=d.geschwaerzt) }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="leise">{{ t.keine_dokumente }}</p>{% endif %}
+      <details>
+        <summary>{{ t.version_bearbeiten }}</summary>
+        <form data-aktion="version_aendern">
+          <input type="hidden" name="version" value="{{ v.id }}">
+          <div class="zeile">
+            <label>{{ t.bezeichnung }} <input name="bezeichnung" value="{{ v.bezeichnung }}" maxlength="80" required></label>
+            <label>{{ t.stand }} <input name="stand" type="date" value="{{ v.stand.isoformat() }}"></label>
+          </div>
+          <input name="notiz" value="{{ v.notiz }}" placeholder="{{ t.notiz }}" aria-label="{{ t.notiz }}" maxlength="500">
+          <div class="zeile"><button class="haupt">{{ t.speichern }}</button>
+            <button type="button" class="gefahr" data-aktion="version_loeschen" data-version="{{ v.id }}" data-frage="{{ t.version_loeschen_frage.format(v=v.bezeichnung) }}">{{ t.version_loeschen }}</button></div>
+        </form>
+      </details>
+    </section>
+    {% endif %}
+  </main>

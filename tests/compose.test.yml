@@ -25,10 +25,14 @@ services:
     user: "0:0"
     environment:
       GEDAECHTNIS_DB: postgresql://gedaechtnis:test@db/gedaechtnis
+      PYTEST_OPTIONEN: "${PYTEST_OPTIONEN:-}"
+      # Suche zusätzlich mit einem echten Embedding-Modell messen (test_suchguete.py).
+      SUCHGUETE_URL: "${SUCHGUETE_URL:-}"
+      SUCHGUETE_MODELL: "${SUCHGUETE_MODELL:-}"
     working_dir: /app
     volumes:
       - ./:/app/tests:ro
-    command: ["sh", "-c", "pip install -q --no-cache-dir pytest==9.2.0 && python -m pytest -q -p no:cacheprovider tests"]
+    command: ["sh", "-c", "apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || (apt-get update -qq && apt-get install -y -qq fonts-dejavu-core >/dev/null); pip install -q --no-cache-dir pytest==9.2.0 python-docx==1.2.0 openpyxl==3.1.5 odfpy==1.4.1 python-pptx==1.0.2 pillow && python -m pytest -q $$PYTEST_OPTIONEN -p no:cacheprovider tests"]
     depends_on:
       db:
         condition: service_healthy

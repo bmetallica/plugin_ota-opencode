@@ -28,6 +28,15 @@ async function senden(daten, nachher) {
       return;
     }
     if (j.meldung) sessionStorage.setItem("gedaechtnis.meldung", j.meldung);
+    // Eine neue Bibliothek oder Version gleich öffnen, eine gelöschte verlassen.
+    if (j.s !== undefined || j.v !== undefined) {
+      const u = new URL(location.href);
+      if (j.s !== undefined) { u.searchParams.set("s", j.s); u.searchParams.delete("v"); }
+      if (j.v) u.searchParams.set("v", j.v);
+      else if (j.v === "") u.searchParams.delete("v");
+      location.href = u.href;
+      return;
+    }
     if (nachher) nachher(j);
     else location.reload();
   } catch (e) {
@@ -69,7 +78,8 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       if (b.dataset.frage && !confirm(b.dataset.frage)) return;
-      senden({ was }, (j) => {
+      const { bib, version, dokument } = b.dataset;
+      senden({ was, bib, version, dokument }, (j) => {
         if (j.weg) location.href = location.pathname + location.search.replace(/([?&])s=[^&]*&?/, "$1");
         else location.reload();
       });
@@ -103,11 +113,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const ablage = document.querySelector("[data-ablage]");
   async function hochladen(dateien) {
     const meldungen = [];
+    const ziel = ablage?.dataset.version ? "&version=" + ablage.dataset.version : "";
     let fehler = false;
     for (const d of dateien) {
       melden(d.name + " …");
       try {
-        const r = await fetch(basis + "dokument?sprache=" + sprache, {
+        const r = await fetch(basis + "dokument?sprache=" + sprache + ziel, {
           method: "POST", body: d, credentials: "same-origin",
           headers: { "X-OTA-Ansicht": "1", "X-Dateiname": encodeURIComponent(d.name),
                      "Content-Type": "application/octet-stream" },
@@ -140,6 +151,9 @@ document.addEventListener("DOMContentLoaded", () => {
     li.querySelector("[data-fuer-alle]")?.addEventListener("change", (ev) => {
       senden({ was: "dokument_fuer_alle", id: li.dataset.id, wert: ev.currentTarget.checked });
     });
+    li.querySelectorAll("[data-dok-platz]").forEach((k) => k.addEventListener("change", () => {
+      senden({ was: "dokument_platz", id: li.dataset.id, ziel: k.dataset.dokPlatz, wert: k.checked }, () => {});
+    }));
     const weg = li.querySelector("[data-dok-loeschen]");
     weg?.addEventListener("click", () => {
       if (confirm(weg.dataset.frage)) senden({ was: "dokument_loeschen", id: li.dataset.id });
@@ -148,8 +162,23 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("[data-freigabe]").forEach((k) => {
     k.addEventListener("change", () => senden({ was: "dokument_freigabe", id: k.dataset.freigabe, wert: k.checked }));
   });
+  // Bibliotheken: für alle, oder je Arbeitsplatz die neueste bzw. eine feste Version.
+  document.querySelectorAll("[data-bib-alle]").forEach((k) => {
+    k.addEventListener("change", () => senden({ was: "bib_fuer_alle", bib: k.dataset.bibAlle, version: k.value }));
+  });
+  document.querySelectorAll("[data-bib-platz]").forEach((k) => {
+    k.addEventListener("change", () => senden({ was: "bib_freigabe", bib: k.dataset.bib, ziel: k.dataset.bibPlatz, version: k.value }));
+  });
   // Solange etwas ausgelesen wird, regelmässig nachsehen.
-  if (document.querySelector("[data-verarbeitung]")) setTimeout(() => location.reload(), 4000);
+  if (document.querySelector("[data-verarbeitung]")) {
+    const nachsehen = () => {
+      const a = document.activeElement;
+      const tippt = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && a.type !== "file";
+      if (tippt || document.querySelector("details.neu[open]")) setTimeout(nachsehen, 4000);
+      else location.reload();
+    };
+    setTimeout(nachsehen, 4000);
+  }
 
   document.querySelectorAll("[data-sammel]").forEach((b) => {
     b.addEventListener("click", () => {

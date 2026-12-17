@@ -4,6 +4,7 @@
   Hauptgedächtnis.
 * Einträge und Abschnitte von Dokumenten ohne Einbettung nachholen, auch
   nach einem Modellwechsel.
+* Arbeitsplätze, die es so lange nicht mehr gab, aus der Freigabeliste nehmen.
 * Widerrufene Tokens nach 7 Tagen, das Protokoll nach 180 Tagen löschen.
 
 Läuft unter `system=True`: Pflege geht über alle Menschen.
@@ -32,6 +33,9 @@ def einmal() -> dict[str, int]:
                 "DELETE FROM sitzung WHERE zuletzt_aktiv < now() - make_interval(days => %s) "
                 "AND kennung <> %s",  # das Hauptgedächtnis läuft nie ab
                 (int(w["ablauf_tage"]), speicher.HAUPT)).rowcount
+            conn.execute("DELETE FROM platz p WHERE zuletzt < now() - make_interval(days => %s) AND NOT EXISTS "
+                         "(SELECT 1 FROM token t WHERE t.mensch = p.mensch AND t.ziel = p.ziel "
+                         "AND t.widerrufen IS NULL)", (int(w["ablauf_tage"]),))
         erg["tokens"] = conn.execute(
             "DELETE FROM token WHERE widerrufen < now() - interval '7 days'").rowcount
         conn.execute("DELETE FROM protokoll WHERE zeit < now() - interval '180 days'")

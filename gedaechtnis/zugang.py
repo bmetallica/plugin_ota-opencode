@@ -32,22 +32,35 @@ class Wer:
     mensch: str
     arbeitsplatz: str = ""
     arbeitsplatz_name: str = ""
+    ziel: str = ""  # worauf Freigaben zeigen, siehe ziel_von
 
 
 def _hash(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-def token_ausstellen(mensch: str, name: str, arbeitsplatz: str, arbeitsplatz_name: str) -> str:
+def ziel_von(arbeitsplatz: str, vorlage: str, root: bool) -> str:
+    """Ein Root-Arbeitsplatz bleibt derselbe; ein gewöhnlicher bekommt bei
+    jedem Start eine neue Kennung, deshalb zählt bei ihm die Vorlage."""
+    return f"p:{arbeitsplatz}" if root or not vorlage else f"v:{vorlage[:200]}"
+
+
+def token_ausstellen(mensch: str, name: str, arbeitsplatz: str, arbeitsplatz_name: str,
+                     vorlage: str = "", root: bool = False) -> str:
     """Ein neues Token für einen Arbeitsplatz; ältere desselben werden widerrufen."""
+    ziel = ziel_von(arbeitsplatz, vorlage, root)
     token = secrets.token_urlsafe(32)
     with verbindung(system=True) as conn:
         conn.execute("INSERT INTO mensch (id, name) VALUES (%s, %s) "
                      "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name", (mensch, name[:200]))
         conn.execute("UPDATE token SET widerrufen = now() WHERE arbeitsplatz = %s AND widerrufen IS NULL",
                      (arbeitsplatz,))
-        conn.execute("INSERT INTO token (hash, mensch, arbeitsplatz, arbeitsplatz_name) "
-                     "VALUES (%s, %s, %s, %s)", (_hash(token), mensch, arbeitsplatz, arbeitsplatz_name[:200]))
+        conn.execute("INSERT INTO token (hash, mensch, arbeitsplatz, arbeitsplatz_name, ziel) "
+                     "VALUES (%s, %s, %s, %s, %s)",
+                     (_hash(token), mensch, arbeitsplatz, arbeitsplatz_name[:200], ziel))
+        conn.execute("INSERT INTO platz (mensch, ziel, name) VALUES (%s, %s, %s) ON CONFLICT (mensch, ziel) "
+                     "DO UPDATE SET name = EXCLUDED.name, zuletzt = now()",
+                     (mensch, ziel, arbeitsplatz_name[:200] or vorlage[:200] or arbeitsplatz[:8]))
     _zwischen.clear()
     return token
 
@@ -79,10 +92,10 @@ def aus_token(kopf: str) -> Wer | None:
         return eintrag[1]
     with verbindung(system=True) as conn:
         z = conn.execute(
-            "SELECT t.mensch, t.arbeitsplatz, t.arbeitsplatz_name FROM token t "
+            "SELECT t.mensch, t.arbeitsplatz, t.arbeitsplatz_name, t.ziel FROM token t "
             "JOIN mensch m ON m.id = t.mensch "
             "WHERE t.hash = %s AND t.widerrufen IS NULL AND NOT m.gesperrt", (h,)).fetchone()
-    wer = Wer(str(z["mensch"]), str(z["arbeitsplatz"]), z["arbeitsplatz_name"]) if z else None
+    wer = Wer(str(z["mensch"]), str(z["arbeitsplatz"]), z["arbeitsplatz_name"], z["ziel"]) if z else None
     if len(_zwischen) > 5000:
         _zwischen.clear()
     _zwischen[h] = (time.monotonic(), wer)

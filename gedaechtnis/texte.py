@@ -3,10 +3,10 @@
 TEXTE = {
     "de": {
         "titel": "Gedächtnis",
-        "einleitung": "Jede opencode-Sitzung hat ihr eigenes Gedächtnis und sieht nur dieses. "
-                      "Hier siehst und bearbeitest du alles; Änderungen gelten beim nächsten Abruf.",
-        "leer": "Noch keine Sitzung mit Gedächtnis. Eine Sitzung erscheint hier, sobald opencode "
-                "darin das Gedächtnis zum ersten Mal benutzt.",
+        "einleitung": "Jede opencode-Sitzung hat ihr eigenes Gedächtnis und sieht nur dieses. Hier siehst und "
+            "bearbeitest du alles; Änderungen gelten beim nächsten Abruf.",
+        "leer": "Noch keine Sitzung mit Gedächtnis. Eine Sitzung erscheint hier, sobald opencode darin "
+            "das Gedächtnis zum ersten Mal benutzt.",
         "ohne_arbeitsplatz": "Ohne Arbeitsplatz",
         "sitzungen": "Sitzungen",
         "eintraege": "Einträge",
@@ -54,8 +54,8 @@ TEXTE = {
         "genutzt": "{n}× abgerufen",
         "fehler": "Hat nicht geklappt",
         "zugriff": "Zugriff auf andere Sitzungen",
-        "zugriff_hinweis": "Diese Sitzung liest zusätzlich das Gedächtnis der Sitzungen hier — "
-                           "nur lesen; was sie selbst speichert, bleibt bei ihr.",
+        "zugriff_hinweis": "Diese Sitzung liest zusätzlich das Gedächtnis der Sitzungen hier — nur lesen; was sie "
+            "selbst speichert, bleibt bei ihr.",
         "zugriff_keiner": "Keiner. Diese Sitzung sieht nur ihr eigenes Gedächtnis.",
         "zugriff_geben": "Zugriff geben",
         "zugriff_nehmen": "Zugriff entziehen",
@@ -63,52 +63,121 @@ TEXTE = {
         "zugriff_gegeben": "Zugriff gegeben — gilt beim nächsten Abruf in opencode.",
         "zugriff_genommen": "Zugriff entzogen.",
         "gelesen_von": "Wird mitgelesen von",
-        "zugriff_neu_hinweis": "Eine neue Sitzung erscheint hier, sobald opencode darin das "
-                               "Gedächtnis einmal benutzt hat (beim ersten Abruf, gleich zu Beginn).",
+        "zugriff_neu_hinweis": "Eine neue Sitzung erscheint hier, sobald opencode darin das Gedächtnis einmal benutzt "
+            "hat (beim ersten Abruf, gleich zu Beginn).",
         "herkunft": "aus",
         "haupt": "Hauptgedächtnis",
         "haupt_kurz": "für alle Sitzungen",
-        "haupt_hinweis": "Was hier steht, lesen alle deine opencode-Sitzungen mit, auch künftige. "
-                         "Ändern kannst nur du, hier in OTA; opencode liest es nur. Angeheftetes "
-                         "bekommt jede Sitzung bei jedem Abruf, alles andere findet sie über die Suche. "
-                         "Das Hauptgedächtnis läuft nicht ab.",
+        "haupt_hinweis": "Was hier steht, lesen alle deine opencode-Sitzungen mit, auch künftige. Ändern kannst "
+            "nur du, hier in OTA; opencode liest es nur. Angeheftetes bekommt jede Sitzung bei jedem "
+            "Abruf, alles andere findet sie über die Suche. Das Hauptgedächtnis läuft nicht ab.",
         "haupt_vorschau": "Was jede Sitzung beim Abruf davon bekommt (nur Angeheftetes)",
         "haupt_vorschau_leer": "Nichts angeheftet — opencode findet die Einträge nur über die Suche.",
         "dokumente": "Dokumente",
-        "dokumente_kurz": "Bibliothek",
-        "dokumente_hinweis": "Lade Dokumente hoch und gib sie Sitzungen frei — einzeln auf der Seite "
-                             "einer Sitzung oder hier für alle. opencode sucht darin mit document_search "
-                             "und nennt die Quelle. Zugangsdaten im Text werden beim Auslesen entfernt. "
-                             "Gescannte PDFs ohne Textschicht gehen nicht.",
+        "dokumente_kurz": "Bibliotheken: {b} · einzelne: {d}",
+        "dokumente_hinweis": "opencode sucht in den freigegebenen Dokumenten und nennt die Quelle. Zugangsdaten im "
+            "Text werden beim Auslesen entfernt. Gescannte PDFs gehen durch eine Texterkennung.",
         "belegt": "{belegt} von {grenze} belegt, höchstens {datei} je Datei.",
-        "dokument_ablegen": "Dateien hierher ziehen oder klicken — PDF, DOCX, XLSX, PPTX, ODT, ODS, "
-                            "ODP, HTML, TXT, MD, CSV …",
+        "dokument_ablegen": "Dateien hierher ziehen oder klicken — PDF, Word, Excel, PowerPoint, ODT, RTF, EPUB, "
+            "HTML, MD, CSV …",
         "status_wartet": "wartet",
         "status_liest": "wird ausgelesen",
         "status_fertig": "durchsuchbar",
         "status_fehler": "nicht lesbar",
-        "abschnitte_n": "{n} Abschnitte",
         "fuer_alle": "für alle Sitzungen",
         "fuer_alle_hinweis": "Alle Sitzungen dürfen darin suchen, auch künftige.",
-        "freigaben_n": "Freigegeben für {n} Sitzung(en).",
-        "freigaben_keine": "Noch keiner Sitzung freigegeben — auf der Seite einer Sitzung anhaken "
-                           "oder „für alle Sitzungen“.",
+        "freigaben_n": "Freigegeben — Arbeitsplätze: {p}, Sitzungen: {n}.",
+        "freigaben_keine": "Noch nicht freigegeben — unten Arbeitsplätze wählen, „für alle Sitzungen“, oder auf der "
+            "Seite einer Sitzung anhaken.",
         "geschwaerzt_n": "{n} Stelle(n) mit Zugangsdaten entfernt",
-        "dokument_loeschen_frage": "Dieses Dokument löschen? Keine Sitzung findet es danach mehr.",
+        "dokument_loeschen_frage": "Dieses Dokument aus der Liste löschen? In Bibliotheken bleibt es, falls es dort steht.",
         "dokument_geloescht": "Dokument gelöscht.",
         "dokument_hochgeladen": "{name} hochgeladen — wird ausgelesen.",
         "dokument_zu_gross": "Zu groß: höchstens {mb} MB je Datei.",
         "keine_dokumente": "Noch keine Dokumente.",
         "sitzung_dokumente": "Dokumente für diese Sitzung",
-        "sitzung_dokumente_hinweis": "Angehakte Dokumente durchsucht opencode in dieser Sitzung mit "
-                                     "document_search. Hochladen unter „Dokumente“ in der Liste links.",
+        "sitzung_dokumente_hinweis": "Angehakte Dokumente durchsucht opencode in dieser Sitzung mit document_search. Hochladen"
+            " unter „Dokumente“ in der Liste links.",
+        "seiten_n": "Seiten: {n}",
+        "seite_n": "Seite {n}",
+        "entfernen": "Entfernen",
+        "sitzung": "Sitzung",
+        "plaetze_waehlen": "Arbeitsplätze wählen",
+        "platz_root": "(nur dieser)",
+        "platz_vorlage": "(jeder aus dieser Vorlage)",
+        "bibliotheken": "Bibliotheken",
+        "bibliotheken_hinweis": "Zusammengehörige Dokumente in Versionen, etwa ein Handbuch 1.8 und 2.1. Je Arbeitsplatz "
+            "gilt immer die neueste Version oder fest eine bestimmte.",
+        "versionen_n": "Versionen: {n}",
+        "plaetze_n": "freigegebene Arbeitsplätze: {n}",
+        "nicht_freigegeben": "nicht freigegeben",
+        "fuer_alle_plaetze": "für alle Arbeitsplätze, auch künftige",
+        "fuer_alle_plaetze_kurz": "für alle Arbeitsplätze",
+        "bib_name": "Name der Bibliothek",
+        "erste_version": "Erste Version, z. B. 1.0",
+        "bib_anlegen": "Bibliothek anlegen",
+        "bib_angelegt": "Bibliothek angelegt. Jetzt Dokumente hochladen und freigeben.",
+        "bib_beschreibung": "Beschreibung (hilft opencode beim Auswählen)",
+        "bib_loeschen": "Bibliothek löschen",
+        "bib_loeschen_frage": "Diese Bibliothek mit allen Versionen löschen?",
+        "bib_geloescht": "Bibliothek gelöscht.",
+        "einzelne": "Einzelne Dokumente",
+        "einzelne_hinweis": "Ohne Versionen.",
+        "bib_freigabe": "Wo opencode sie benutzen darf",
+        "bib_freigabe_hinweis": "„Immer die neueste“: opencode durchsucht die neueste und kann ältere gezielt "
+            "befragen. „Alle Versionen“: Jede Suche geht durch alle, und jeder Treffer nennt seine Version. "
+            "„Fest“: genau diese Version, an andere kommt opencode dort nicht heran.",
+        "keine_plaetze": "Noch kein Arbeitsplatz bekannt. Ein Arbeitsplatz erscheint hier, sobald er das nächste "
+            "Mal startet oder fortgesetzt wird.",
+        "immer_neueste": "immer die neueste",
+        "wie_fuer_alle": "wie für alle Arbeitsplätze",
+        "alle_versionen": "alle Versionen",
+        "fest_auf": "fest: {v}",
+        "versionen": "Versionen",
+        "entwurf": "Entwurf",
+        "neueste": "neueste",
+        "version_neu": "Neue Version",
+        "version_neu_hinweis": "Beginnt als Kopie: Danach nur die geänderten Dateien hochladen. Für opencode gilt sie "
+            "erst, wenn sie veröffentlicht ist.",
+        "bezeichnung": "Bezeichnung",
+        "stand": "Stand",
+        "uebernehmen_von": "Dokumente übernehmen von",
+        "notiz": "Notiz, z. B. „gilt für Software 4.2“ (opencode liest sie mit)",
+        "version_anlegen": "Version anlegen",
+        "version_angelegt": "Version als Entwurf angelegt. Geänderte Dateien hochladen, dann veröffentlichen.",
+        "version_titel": "Dokumente in {v}",
+        "entwurf_hinweis": "Das ist ein Entwurf. opencode benutzt ihn noch nicht.",
+        "veroeffentlichen": "Veröffentlichen",
+        "veroeffentlicht": "Veröffentlicht. opencode benutzt die Version ab der nächsten Suche.",
+        "ersetzen_hinweis": "Eine Datei mit gleichem Namen ersetzt die vorhandene in dieser Version. Andere Versionen"
+            " bleiben, wie sie sind.",
+        "version_dokument_weg_frage": "Dieses Dokument aus {v} entfernen? Andere Versionen behalten es.",
+        "dokument_entfernt": "Entfernt.",
+        "version_bearbeiten": "Version bearbeiten oder löschen",
+        "version_loeschen": "Version löschen",
+        "version_loeschen_frage": "Version {v} löschen?",
+        "version_geloescht": "Version gelöscht.",
+        "suche": "Suche ausprobieren",
+        "suche_kurz": "was opencode finden würde",
+        "suche_hinweis": "Dieselbe Suche wie in opencode. So lässt sich prüfen, warum eine Antwort nicht passt: "
+            "Steht die Stelle hier nicht, hat opencode sie auch nicht gesehen.",
+        "suche_frage": "Frage oder Stichworte; „genaue Wortfolge“ in Anführungszeichen",
+        "suche_als": "Aus Sicht von",
+        "bibliothek_optional": "Bibliothek (leer: alle)",
+        "version_optional": "Version",
+        "suchen": "Suchen",
+        "suche_nichts": "Nichts gefunden. Ist für diesen Arbeitsplatz etwas freigegeben?",
+        "suche_roh": "Genau so bekommt es opencode",
+        "rang_wort": "Rang Wörter",
+        "rang_bedeutung": "Rang Bedeutung",
+        "suche_ohne_einbettung": "Nur Wortsuche: Es ist kein Embedding-Server eingestellt, oder er antwortet nicht.",
     },
     "en": {
         "titel": "Memory",
-        "einleitung": "Every opencode session has its own memory and sees only that. "
-                      "Here you can see and edit everything; changes apply on the next recall.",
-        "leer": "No session with memory yet. A session appears here as soon as opencode "
-                "uses its memory for the first time.",
+        "einleitung": "Every opencode session has its own memory and sees only that. Here you can see and edit "
+            "everything; changes apply on the next recall.",
+        "leer": "No session with memory yet. A session appears here as soon as opencode uses its memory "
+            "for the first time.",
         "ohne_arbeitsplatz": "Without workspace",
         "sitzungen": "Sessions",
         "eintraege": "Entries",
@@ -156,8 +225,8 @@ TEXTE = {
         "genutzt": "recalled {n}×",
         "fehler": "Did not work",
         "zugriff": "Access to other sessions",
-        "zugriff_hinweis": "This session additionally reads the memory of the sessions here — "
-                           "read only; whatever it saves itself stays with it.",
+        "zugriff_hinweis": "This session additionally reads the memory of the sessions here — read only; whatever it"
+            " saves itself stays with it.",
         "zugriff_keiner": "None. This session sees only its own memory.",
         "zugriff_geben": "Grant access",
         "zugriff_nehmen": "Revoke access",
@@ -165,44 +234,111 @@ TEXTE = {
         "zugriff_gegeben": "Access granted — applies at the next recall in opencode.",
         "zugriff_genommen": "Access revoked.",
         "gelesen_von": "Read along by",
-        "zugriff_neu_hinweis": "A new session appears here as soon as opencode has used the "
-                               "memory in it once (at the first recall, right at the start).",
+        "zugriff_neu_hinweis": "A new session appears here as soon as opencode has used the memory in it once (at the "
+            "first recall, right at the start).",
         "herkunft": "from",
         "haupt": "Main memory",
         "haupt_kurz": "for all sessions",
-        "haupt_hinweis": "All your opencode sessions read what is here, future ones too. Only you "
-                         "can change it, here in OTA; opencode only reads it. Every session gets "
-                         "pinned entries with every recall and finds everything else by searching. "
-                         "The main memory does not expire.",
+        "haupt_hinweis": "All your opencode sessions read what is here, future ones too. Only you can change it, "
+            "here in OTA; opencode only reads it. Every session gets pinned entries with every recall"
+            " and finds everything else by searching. The main memory does not expire.",
         "haupt_vorschau": "What every session gets from it on recall (pinned entries only)",
         "haupt_vorschau_leer": "Nothing pinned — opencode finds the entries only by searching.",
         "dokumente": "Documents",
-        "dokumente_kurz": "library",
-        "dokumente_hinweis": "Upload documents and share them with sessions — one by one on a "
-                             "session's page, or here for all. opencode searches them with "
-                             "document_search and names the source. Credentials in the text are "
-                             "removed when reading. Scanned PDFs without a text layer do not work.",
+        "dokumente_kurz": "libraries: {b} · single: {d}",
+        "dokumente_hinweis": "opencode searches the shared documents and names the source. Credentials in the text are"
+            " removed when reading. Scanned PDFs go through text recognition.",
         "belegt": "{belegt} of {grenze} used, at most {datei} per file.",
-        "dokument_ablegen": "Drop files here or click — PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, HTML, "
-                            "TXT, MD, CSV …",
+        "dokument_ablegen": "Drop files here or click — PDF, Word, Excel, PowerPoint, ODT, RTF, EPUB, HTML, MD, CSV …",
         "status_wartet": "waiting",
         "status_liest": "being read",
         "status_fertig": "searchable",
         "status_fehler": "not readable",
-        "abschnitte_n": "{n} passages",
         "fuer_alle": "for all sessions",
         "fuer_alle_hinweis": "All sessions may search it, future ones too.",
-        "freigaben_n": "Shared with {n} session(s).",
-        "freigaben_keine": "Not shared with any session yet — tick it on a session's page or "
-                           "choose \"for all sessions\".",
+        "freigaben_n": "Shared — workspaces: {p}, sessions: {n}.",
+        "freigaben_keine": "Not shared yet — choose workspaces below, \"for all sessions\", or tick it on a session's "
+            "page.",
         "geschwaerzt_n": "{n} place(s) with credentials removed",
-        "dokument_loeschen_frage": "Delete this document? No session will find it afterwards.",
+        "dokument_loeschen_frage": "Delete this document from the list? It stays in libraries that contain it.",
         "dokument_geloescht": "Document deleted.",
         "dokument_hochgeladen": "{name} uploaded — being read.",
         "dokument_zu_gross": "Too large: at most {mb} MB per file.",
         "keine_dokumente": "No documents yet.",
         "sitzung_dokumente": "Documents for this session",
-        "sitzung_dokumente_hinweis": "opencode searches the ticked documents in this session with "
-                                     "document_search. Upload under \"Documents\" in the list on the left.",
+        "sitzung_dokumente_hinweis": "opencode searches the ticked documents in this session with document_search. Upload "
+            "under \"Documents\" in the list on the left.",
+        "seiten_n": "pages: {n}",
+        "seite_n": "page {n}",
+        "entfernen": "Remove",
+        "sitzung": "Session",
+        "plaetze_waehlen": "Choose workspaces",
+        "platz_root": "(only this one)",
+        "platz_vorlage": "(any from this template)",
+        "bibliotheken": "Libraries",
+        "bibliotheken_hinweis": "Documents that belong together, in versions, such as a manual 1.8 and 2.1. Each "
+            "workspace uses the newest version, or a fixed one.",
+        "versionen_n": "versions: {n}",
+        "plaetze_n": "shared workspaces: {n}",
+        "nicht_freigegeben": "not shared",
+        "fuer_alle_plaetze": "for all workspaces, future ones too",
+        "fuer_alle_plaetze_kurz": "for all workspaces",
+        "bib_name": "Library name",
+        "erste_version": "First version, e.g. 1.0",
+        "bib_anlegen": "Create library",
+        "bib_angelegt": "Library created. Now upload and share documents.",
+        "bib_beschreibung": "Description (helps opencode choose)",
+        "bib_loeschen": "Delete library",
+        "bib_loeschen_frage": "Delete this library with all its versions?",
+        "bib_geloescht": "Library deleted.",
+        "einzelne": "Single documents",
+        "einzelne_hinweis": "Without versions.",
+        "bib_freigabe": "Where opencode may use it",
+        "bib_freigabe_hinweis": "\"Always the newest\": opencode searches the newest and can ask older ones "
+            "specifically. \"All versions\": every search covers all of them, and each hit names its version. "
+            "\"Fixed\": exactly this version; opencode cannot reach any other there.",
+        "keine_plaetze": "No workspace known yet. A workspace appears here the next time it is started or resumed.",
+        "immer_neueste": "always the newest",
+        "wie_fuer_alle": "same as for all workspaces",
+        "alle_versionen": "all versions",
+        "fest_auf": "fixed: {v}",
+        "versionen": "Versions",
+        "entwurf": "draft",
+        "neueste": "newest",
+        "version_neu": "New version",
+        "version_neu_hinweis": "Starts as a copy: then upload only the changed files. opencode uses it once it is "
+            "published.",
+        "bezeichnung": "Label",
+        "stand": "As of",
+        "uebernehmen_von": "Take documents from",
+        "notiz": "Note, e.g. \"applies to software 4.2\" (opencode reads it too)",
+        "version_anlegen": "Create version",
+        "version_angelegt": "Version created as a draft. Upload changed files, then publish.",
+        "version_titel": "Documents in {v}",
+        "entwurf_hinweis": "This is a draft. opencode does not use it yet.",
+        "veroeffentlichen": "Publish",
+        "veroeffentlicht": "Published. opencode uses this version from the next search on.",
+        "ersetzen_hinweis": "A file with the same name replaces the existing one in this version. Other versions stay"
+            " as they are.",
+        "version_dokument_weg_frage": "Remove this document from {v}? Other versions keep it.",
+        "dokument_entfernt": "Removed.",
+        "version_bearbeiten": "Edit or delete version",
+        "version_loeschen": "Delete version",
+        "version_loeschen_frage": "Delete version {v}?",
+        "version_geloescht": "Version deleted.",
+        "suche": "Try the search",
+        "suche_kurz": "what opencode would find",
+        "suche_hinweis": "The same search as in opencode. Use it to check why an answer is off: if the passage is "
+            "not here, opencode has not seen it either.",
+        "suche_frage": "Question or keywords; \"exact phrase\" in quotes",
+        "suche_als": "As seen by",
+        "bibliothek_optional": "Library (empty: all)",
+        "version_optional": "Version",
+        "suchen": "Search",
+        "suche_nichts": "Nothing found. Is anything shared with this workspace?",
+        "suche_roh": "Exactly what opencode gets",
+        "rang_wort": "Word rank",
+        "rang_bedeutung": "Meaning rank",
+        "suche_ohne_einbettung": "Word search only: no embedding server is set, or it does not answer.",
     },
 }

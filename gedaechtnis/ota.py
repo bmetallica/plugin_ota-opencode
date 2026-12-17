@@ -47,8 +47,18 @@ wenn der Verlauf zusammengefasst oder die Sitzung später fortgesetzt wird.
 Dazu kann der Mensch dir Dokumente freigeben (Handbücher, Richtlinien,
 Spezifikationen, Tabellen). Bei Fragen, die nicht direkt die Arbeit dieser
 Sitzung betreffen — Fachwissen, Regeln, Vorgaben, Daten —, suche zuerst mit
-document_search darin und nenne die Quelle. document_list zeigt, was
-freigegeben ist."""
+document_search darin und nenne Quelle und Version.
+- Reicht ein Treffer nicht, lies die Seite mit document_read ganz.
+- document_list zeigt Bibliotheken mit ihren Versionen und einzelne Dokumente,
+  document_pages die Seiten oder Kapitel eines Dokuments.
+- Fragt der Mensch, welche Versionen es gibt oder welche zu etwas gehört (etwa
+  zu einer Softwareversion), nimm document_versions, Letzteres mit about.
+  Will er danach „aus Version 2“, gib version "2" bei jedem Aufruf mit.
+- Braucht das Projekt eine bestimmte Version (package.json, pom.xml …), gib sie
+  mit an, etwa version "18.x". Ohne Angabe gilt die vom Menschen gewählte,
+  sonst die neueste; version "all" durchsucht alle.
+- Stammen Treffer aus verschiedenen Versionen, sag zu jeder Aussage, aus
+  welcher sie ist. Widersprechen sie sich, gilt im Zweifel die neuere."""
 
 
 def manifest() -> dict[str, Any]:
@@ -153,7 +163,8 @@ def arbeitsplatz(body: dict[str, Any]) -> dict[str, Any]:
     if not nutzer.get("id") or not platz:
         raise HTTPException(400, "nutzer.id und arbeitsplatz_id fehlen")
     token = zugang.token_ausstellen(str(nutzer["id"]), str(nutzer.get("name") or ""),
-                                    platz, str(body.get("arbeitsplatz_name") or ""))
+                                    platz, str(body.get("arbeitsplatz_name") or ""),
+                                    str(body.get("vorlage") or ""), bool(body.get("root")))
     w = einstellungen.werte()
     return {
         "token": token,
@@ -219,6 +230,8 @@ def statistik() -> dict[str, Any]:
             "(SELECT count(*) FROM eintrag) AS eintraege, "
             "(SELECT count(*) FROM eintrag WHERE einbettung IS NULL) AS ohne_einbettung, "
             "(SELECT count(*) FROM token WHERE widerrufen IS NULL) AS tokens, "
+            "(SELECT count(*) FROM bibliothek) AS bibliotheken, "
+            "(SELECT count(*) FROM bibliothek_version) AS bibliothek_versionen, "
             "(SELECT count(*) FROM dokument) AS dokumente, "
             "(SELECT count(*) FROM dokument_abschnitt) AS dokument_abschnitte, "
             "pg_database_size(current_database()) AS bytes").fetchone()

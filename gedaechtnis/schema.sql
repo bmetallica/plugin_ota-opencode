@@ -190,3 +190,123 @@ CREATE POLICY nur_eigene ON dokument_abschnitt USING (
 CREATE POLICY nur_eigene ON dokument_freigabe USING (
   mensch::text = current_setting('ota.mensch', true)
   OR current_setting('ota.system', true) = 'an');
+
+-- @abschnitt 4
+-- Bibliotheken mit Versionen, Freigabe je Arbeitsplatz, Seiten zum Lesen.
+--
+-- Ein Dokument bleibt, was es war: eine Datei, einmal gespeichert und
+-- verarbeitet. Neu ist, dass eine Version einer Bibliothek auf Dokumente
+-- zeigt. Zwei Versionen mit derselben Datei teilen sie sich.
+
+-- Einzeln in der Dokumentenliste (wie bisher), oder nur in Bibliotheken.
+ALTER TABLE dokument ADD COLUMN einzeln boolean NOT NULL DEFAULT true;
+-- Womit ausgelesen: Ist die Zahl kleiner als dokumente.FASSUNG, liest der
+-- Dienst das Original im Hintergrund neu; bis dahin gilt das Alte weiter.
+ALTER TABLE dokument ADD COLUMN fassung integer NOT NULL DEFAULT 0;
+
+CREATE TABLE dokument_seite (
+  mensch   uuid NOT NULL,
+  dokument uuid NOT NULL REFERENCES dokument(id) ON DELETE CASCADE,
+  nummer   integer NOT NULL,
+  quelle   text NOT NULL DEFAULT '',
+  titel    text NOT NULL DEFAULT '',
+  inhalt   text NOT NULL,
+  PRIMARY KEY (dokument, nummer)
+);
+
+ALTER TABLE dokument_abschnitt ADD COLUMN seite integer NOT NULL DEFAULT 0;
+ALTER TABLE dokument_abschnitt ADD COLUMN titel text NOT NULL DEFAULT '';
+ALTER TABLE dokument_abschnitt ADD COLUMN pfad text NOT NULL DEFAULT '';
+ALTER TABLE dokument_abschnitt ADD COLUMN laenge integer GENERATED ALWAYS AS (length(inhalt)) STORED;
+ALTER TABLE dokument_abschnitt DROP COLUMN such_text;
+-- Dokumentname und Kapitel zählen mehr als der Text (Gewicht A).
+ALTER TABLE dokument_abschnitt ADD COLUMN such_text tsvector GENERATED ALWAYS AS (
+  setweight(to_tsvector('simple', titel || ' ' || pfad), 'A') || to_tsvector('simple', inhalt)
+  || setweight(to_tsvector('german', titel || ' ' || pfad), 'A') || to_tsvector('german', inhalt)
+) STORED;
+CREATE INDEX dokument_abschnitt_such ON dokument_abschnitt USING gin (such_text);
+
+-- Wohin man freigeben kann. Ein Root-Arbeitsplatz bleibt derselbe, sein Ziel
+-- ist er selbst (p:<kennung>). Ein gewöhnlicher bekommt bei jedem Start eine
+-- neue Kennung; sein Ziel ist die Vorlage (v:<slug>), sonst wäre die
+-- Freigabe nach jedem Neustart weg.
+CREATE TABLE platz (
+  mensch  uuid NOT NULL REFERENCES mensch(id) ON DELETE CASCADE,
+  ziel    text NOT NULL,
+  name    text NOT NULL DEFAULT '',
+  zuletzt timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (mensch, ziel)
+);
+ALTER TABLE token ADD COLUMN ziel text NOT NULL DEFAULT '';
+
+CREATE TABLE dokument_platz (
+  mensch   uuid NOT NULL,
+  dokument uuid NOT NULL REFERENCES dokument(id) ON DELETE CASCADE,
+  ziel     text NOT NULL,
+  PRIMARY KEY (mensch, dokument, ziel),
+  FOREIGN KEY (mensch, ziel) REFERENCES platz(mensch, ziel) ON DELETE CASCADE
+);
+
+CREATE TABLE bibliothek (
+  id           uuid PRIMARY KEY,
+  mensch       uuid NOT NULL REFERENCES mensch(id) ON DELETE CASCADE,
+  name         text NOT NULL,
+  beschreibung text NOT NULL DEFAULT '',
+  fuer_alle    boolean NOT NULL DEFAULT false,
+  angelegt     timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX bibliothek_name ON bibliothek (mensch, lower(name));
+
+CREATE TABLE bibliothek_version (
+  id          uuid PRIMARY KEY,
+  mensch      uuid NOT NULL,
+  bibliothek  uuid NOT NULL REFERENCES bibliothek(id) ON DELETE CASCADE,
+  bezeichnung text NOT NULL,
+  stand       date NOT NULL DEFAULT current_date,
+  notiz       text NOT NULL DEFAULT '',
+  -- Ein Entwurf ist für opencode unsichtbar, bis er veröffentlicht wird:
+  -- Sonst läse es eine Version, in der erst die Hälfte getauscht ist.
+  entwurf     boolean NOT NULL DEFAULT false,
+  angelegt    timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX bibliothek_version_name ON bibliothek_version (bibliothek, lower(bezeichnung));
+
+CREATE TABLE version_dokument (
+  mensch   uuid NOT NULL,
+  version  uuid NOT NULL REFERENCES bibliothek_version(id) ON DELETE CASCADE,
+  dokument uuid NOT NULL REFERENCES dokument(id) ON DELETE CASCADE,
+  name     text NOT NULL,
+  PRIMARY KEY (version, dokument)
+);
+CREATE INDEX version_dokument_dok ON version_dokument (dokument);
+
+-- `version` leer: immer die neueste. Sonst genau diese — sie lässt sich
+-- nicht löschen, solange ein Arbeitsplatz fest auf ihr steht.
+CREATE TABLE bibliothek_platz (
+  mensch     uuid NOT NULL,
+  bibliothek uuid NOT NULL REFERENCES bibliothek(id) ON DELETE CASCADE,
+  ziel       text NOT NULL,
+  version    uuid REFERENCES bibliothek_version(id),
+  PRIMARY KEY (mensch, bibliothek, ziel),
+  FOREIGN KEY (mensch, ziel) REFERENCES platz(mensch, ziel) ON DELETE CASCADE
+);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['dokument_seite', 'platz', 'dokument_platz', 'bibliothek',
+                           'bibliothek_version', 'version_dokument', 'bibliothek_platz'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY nur_eigene ON %I USING ('
+                   'mensch::text = current_setting(''ota.mensch'', true) '
+                   'OR current_setting(''ota.system'', true) = ''an'')', t);
+  END LOOP;
+END $$;
+
+-- @abschnitt 5
+-- „Alle Versionen“: Die Suche geht ohne Angabe durch jede veröffentlichte
+-- Version, nicht nur durch die neueste. Je Arbeitsplatz, oder für alle.
+ALTER TABLE bibliothek ADD COLUMN alle_versionen boolean NOT NULL DEFAULT false;
+ALTER TABLE bibliothek_platz ADD COLUMN alle_versionen boolean NOT NULL DEFAULT false;
+ALTER TABLE bibliothek_platz ADD CONSTRAINT fest_oder_alle CHECK (version IS NULL OR NOT alle_versionen);

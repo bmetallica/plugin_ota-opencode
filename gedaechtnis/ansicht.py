@@ -11,21 +11,24 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from psycopg import DataError
 
-from . import dokumente, einstellungen, speicher, zugang
+from . import auslesen, bibliothek, dokumente, einbettung, einstellungen, mcp_dienst, speicher, suche, zugang
 from .texte import TEXTE
 
 router = APIRouter(prefix="/ansicht")
 # Die Seite mit der Dokumentenbibliothek, in der Gesamtansicht neben dem
 # Hauptgedächtnis.
 DOKUMENTE = "_dokumente"
+BIBLIOTHEK = "_bib:"  # mit der Kennung dahinter
+SUCHE = "_suche"
 _jinja = Environment(loader=FileSystemLoader(Path(__file__).parent / "vorlagen"),
                      autoescape=select_autoescape(["html"]))
 _STATISCH = Path(__file__).parent / "statisch"
@@ -60,11 +63,8 @@ def _seite(request: Request, b: zugang.Betrachter, arbeitsplatz: str | None) -> 
     gewaehlt = request.query_params.get("s") or (
         liste[0]["kennung"] if liste else (speicher.HAUPT if mit_haupt else ""))
     haupt = gewaehlt == speicher.HAUPT and mit_haupt
-    if gewaehlt == DOKUMENTE and mit_haupt:
-        return _antwort(_jinja.get_template("ansicht.html").render(
-            **_gemeinsam(request, t, sprache, b, liste, arbeitsplatz), bibliothek=True,
-            dokumente=dokumente.liste(b.mensch), dok_stand=dokumente.stand(b.mensch),
-            aktuell=None, haupt=False))
+    if mit_haupt and (gewaehlt in (DOKUMENTE, SUCHE) or gewaehlt.startswith(BIBLIOTHEK)):
+        return _dokumentseite(request, t, sprache, b, liste, gewaehlt)
     if haupt:
         aktuell = {"kennung": speicher.HAUPT, "titel": t["haupt"], "eigener_titel": None}
     else:
@@ -86,7 +86,48 @@ def _seite(request: Request, b: zugang.Betrachter, arbeitsplatz: str | None) -> 
         aktuell=aktuell, eintraege=eintraege, alle=alle, haupt=haupt,
         zugriffe=zugriffe, gelesen_von=gelesen_von, sitzung_dokumente=alle_dok, frei=frei,
         vorschau=[speicher.zeile_fuer(e) for e in vorschau], arten=speicher.ARTEN,
-        laenge=speicher.LAENGE, bibliothek=False))
+        laenge=speicher.LAENGE, seite=None))
+
+
+def _dokumentseite(request: Request, t: dict[str, str], sprache: str, b: zugang.Betrachter,
+                   liste: list[dict[str, Any]], gewaehlt: str) -> HTMLResponse:
+    """Dokumente und Bibliotheken, eine Bibliothek, oder „Suche ausprobieren“."""
+    werte: dict[str, Any] = {"plaetze": bibliothek.plaetze(b.mensch), "aktuell": None, "haupt": False,
+                             "endungen": ",".join("." + e for e in auslesen.TYPEN)}
+    if gewaehlt.startswith(BIBLIOTHEK):
+        try:
+            werte |= {"seite": "bibliothek.html", "heute": date.today().isoformat(),
+                      "bib": bibliothek.holen(b.mensch, gewaehlt[len(BIBLIOTHEK):], request.query_params.get("v"))}
+        except speicher.Abgelehnt:
+            gewaehlt = DOKUMENTE  # gelöscht: zurück zur Übersicht
+    if gewaehlt == SUCHE:
+        werte |= {"seite": "suche.html", "bibliotheken": bibliothek.liste(b.mensch), "alle_sitzungen": liste,
+                  "such": _suchen(request, b)}
+    elif gewaehlt == DOKUMENTE:
+        werte |= {"seite": "dokumente.html", "bibliotheken": bibliothek.liste(b.mensch),
+                  "dokumente": dokumente.liste(b.mensch), "dok_stand": dokumente.stand(b.mensch)}
+    return _antwort(_jinja.get_template("ansicht.html").render(
+        **_gemeinsam(request, t, sprache, b, liste, None), **werte))
+
+
+def _suchen(request: Request, b: zugang.Betrachter) -> dict[str, Any]:
+    """Dieselbe Suche wie document_search, mit den Augen eines Arbeitsplatzes
+    oder einer Sitzung."""
+    q = {k: (request.query_params.get(k) or "").strip()[:500] for k in ("q", "als", "bib", "fassung")}
+    raus: dict[str, Any] = {**q, "fertig": bool(q["q"]), "treffer": [], "meldung": "", "roh": "",
+                            "einbettung": bool(einbettung.modell()) and einbettung.zustand()["erreichbar"]}
+    if not q["q"]:
+        return raus
+    sitzung = q["als"][2:] if q["als"].startswith("s:") else ""
+    ziel = bibliothek.ziel_der_sitzung(b.mensch, sitzung) if sitzung else q["als"]
+    try:
+        eintraege, hinweise = bibliothek.waehlen(bibliothek.sicht(b.mensch, sitzung, ziel), q["bib"], q["fassung"])
+        raus["meldung"] = " ".join(hinweise)
+        raus["treffer"] = suche.suchen(b.mensch, eintraege, q["q"])
+        raus["roh"] = mcp_dienst.treffer_text(raus["treffer"], hinweise)
+    except bibliothek.NichtGefunden as exc:
+        raus["meldung"] = str(exc)
+    return raus
 
 
 def _gemeinsam(request: Request, t: dict[str, str], sprache: str, b: zugang.Betrachter,
@@ -99,8 +140,10 @@ def _gemeinsam(request: Request, t: dict[str, str], sprache: str, b: zugang.Betr
     return dict(
         t=t, sprache=sprache, thema="hell" if request.query_params.get("thema") == "hell" else "dunkel",
         gruppen=gruppen, mit_haupt=mit_haupt, haupt_kennung=speicher.HAUPT, dok_kennung=DOKUMENTE,
+        suche_kennung=SUCHE, bib_vorsatz=BIBLIOTHEK,
         haupt_anzahl=speicher.haupt_anzahl(b.mensch) if mit_haupt else 0,
         dok_anzahl=len(dokumente.liste(b.mensch)) if mit_haupt else 0,
+        bib_anzahl=len(bibliothek.liste(b.mensch)) if mit_haupt else 0,
         gewaehlt=request.query_params.get("s") or "", ablauf=einstellungen.werte()["ablauf_tage"],
         arbeitsplatz=arbeitsplatz, name=b.name, kurz=speicher.kurz,
         basis="../" if arbeitsplatz is not None else "",
@@ -205,6 +248,12 @@ async def aktion(request: Request) -> JSONResponse:
         if was == "dokument_freigabe":
             dokumente.freigeben(b.mensch, s, str(body.get("id") or ""), bool(body.get("wert")))
             return JSONResponse({"ok": True})
+        if was == "dokument_platz":
+            dokumente.freigeben_platz(b.mensch, str(body.get("ziel") or ""), str(body.get("id") or ""),
+                                      bool(body.get("wert")))
+            return JSONResponse({"ok": True})
+        if (erg := _bibliothek_aktion(b.mensch, was, body, t)) is not None:
+            return JSONResponse({"ok": True, **erg})
         if was == "alles_loeschen":
             if str(body.get("bestaetigung") or "").strip() != b.name:
                 return JSONResponse({"ok": False, "meldung": t["bestaetigung_falsch"]}, 400)
@@ -213,7 +262,49 @@ async def aktion(request: Request) -> JSONResponse:
             return JSONResponse({"ok": True, "meldung": t["geloescht_n"].format(n=n), "weg": True})
     except speicher.Abgelehnt as exc:
         return JSONResponse({"ok": False, "meldung": str(exc)}, 400)
+    except DataError as exc:  # eine Kennung, die keine ist
+        raise HTTPException(400, "Ungültige Kennung") from exc
     raise HTTPException(400, "Unbekannte Aktion")
+
+
+def _bibliothek_aktion(mensch: str, was: str, body: dict[str, Any], t: dict[str, str]) -> dict[str, Any] | None:
+    """Alles um Bibliotheken. None: keine solche Aktion. `s` und `v` sagen
+    der Ansicht, welche Seite sie danach zeigt."""
+    def w(name: str) -> str:
+        return str(body.get(name) or "")
+
+    bib, version = w("bib"), w("version")
+    if was == "bib_anlegen":
+        neu, v = bibliothek.anlegen(mensch, w("name"), w("bezeichnung"))
+        return {"s": BIBLIOTHEK + neu, "v": v, "meldung": t["bib_angelegt"]}
+    if was == "bib_aendern":
+        bibliothek.aendern(mensch, bib, w("name"), w("beschreibung"))
+        return {"meldung": t["geaendert"]}
+    if was == "bib_loeschen":
+        bibliothek.loeschen(mensch, bib)
+        return {"s": DOKUMENTE, "meldung": t["bib_geloescht"]}
+    if was == "bib_fuer_alle":
+        bibliothek.fuer_alle(mensch, bib, version)
+        return {}
+    if was == "bib_freigabe":
+        bibliothek.freigeben(mensch, bib, w("ziel"), version)
+        return {}
+    if was == "version_anlegen":
+        v = bibliothek.version_anlegen(mensch, bib, w("bezeichnung"), w("stand"), w("notiz"), w("von"))
+        return {"s": BIBLIOTHEK + bib, "v": v, "meldung": t["version_angelegt"]}
+    if was == "version_aendern":
+        bibliothek.version_aendern(mensch, version, w("bezeichnung"), w("stand"), w("notiz"))
+        return {"meldung": t["geaendert"]}
+    if was == "version_veroeffentlichen":
+        bibliothek.veroeffentlichen(mensch, version)
+        return {"meldung": t["veroeffentlicht"]}
+    if was == "version_loeschen":
+        bibliothek.version_loeschen(mensch, version)
+        return {"v": "", "meldung": t["version_geloescht"]}
+    if was == "version_dokument_weg":
+        bibliothek.dokument_entfernen(mensch, version, w("dokument"))
+        return {"meldung": t["dokument_entfernt"]}
+    return None
 
 
 @router.post("/dokument")
@@ -234,9 +325,11 @@ async def dokument_hochladen(request: Request) -> JSONResponse:
             return JSONResponse({"ok": False, "meldung": t["dokument_zu_gross"].format(
                 mb=einstellungen.werte()["dokument_mb"])}, 413)
     try:
-        neu = dokumente.hochladen(b.mensch, name, bytes(daten))
+        neu = dokumente.hochladen(b.mensch, name, bytes(daten), request.query_params.get("version") or None)
     except speicher.Abgelehnt as exc:
         return JSONResponse({"ok": False, "meldung": f"{name}: {exc}"}, 400)
+    except DataError as exc:
+        raise HTTPException(400, "Ungültige Kennung") from exc
     return JSONResponse({"ok": True, "meldung": t["dokument_hochgeladen"].format(name=neu["name"])})
 
 

@@ -7,6 +7,7 @@ ARG PAKETSTAND=
 RUN apt-get update \
  && apt-get -y upgrade \
  && apt-get install -y --no-install-recommends postgresql-client-17 \
+      tesseract-ocr-deu tesseract-ocr-eng \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

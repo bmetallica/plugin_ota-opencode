@@ -2,7 +2,9 @@
 
 Jede Anfrage läuft in einer Transaktion, die vorher festlegt, für wen sie
 gilt (`SET LOCAL ota.mensch`). Die Row Level Security in schema.sql lässt
-dann nur dessen Zeilen durch. `system=True` ist der ausdrückliche Weg für
+dann nur dessen Zeilen durch. Sie gilt nie für Superuser, und das Konto aus
+dem Postgres-Image ist einer: Deshalb wechselt jede Anfrage eines Menschen
+in die Rolle ROLLE, die keine Sonderrechte hat. `system=True` ist der ausdrückliche Weg für
 Pflege, Kontolöschung und Zahlen — er steht nur in Modulen, die das
 brauchen, nie in den Werkzeugen oder der Ansicht.
 """
@@ -22,6 +24,7 @@ from psycopg_pool import ConnectionPool
 log = logging.getLogger("gedaechtnis.db")
 
 _pool: ConnectionPool | None = None
+ROLLE = "gedaechtnis_mensch"
 
 
 def adresse() -> str:
@@ -56,6 +59,8 @@ def verbindung(mensch: str | None = None, system: bool = False) -> Iterator[psyc
                 conn.execute("SELECT set_config('ota.mensch', %s, true)", (str(mensch),))
             if system:
                 conn.execute("SELECT set_config('ota.system', 'an', true)")
+            else:
+                conn.execute(f"SET LOCAL ROLE {ROLLE}")
             yield conn
 
 
@@ -80,3 +85,18 @@ def _schema() -> None:
             log.info("Schema: Abschnitt %d", nummer)
             conn.execute(abschnitte[nummer])
             conn.execute("INSERT INTO schema_stand (nummer) VALUES (%s)", (nummer,))
+        # Bei jedem Start, nicht als Abschnitt: Rollen stehen nicht im Dump,
+        # nach dem Wiederherstellen auf einem neuen Server fehlte sie sonst.
+        if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (ROLLE,)).fetchone():
+            conn.execute(f"CREATE ROLE {ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS")
+        conn.execute(f"GRANT USAGE ON SCHEMA public TO {ROLLE}")
+        conn.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {ROLLE}")
+        conn.execute(f"GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO {ROLLE}")
+        # Einstellungen (mit dem Dienstgeheimnis) liest nur das System.
+        conn.execute(f"REVOKE ALL ON einstellung, schema_stand FROM {ROLLE}")
+        # Mit Row Level Security benutzt Postgres einen Index nur für Vergleiche,
+        # die es für dicht hält (LEAKPROOF) — sonst könnte eine Fehlermeldung
+        # fremde Zeilen verraten. `@@` gilt ab Werk nicht als dicht, und die
+        # Wortsuche läse jedes Mal die ganze Tabelle. Der Vergleich meldet aber
+        # nie Inhalte, und das SQL hier schreibt kein Nutzer.
+        conn.execute("ALTER FUNCTION pg_catalog.ts_match_vq(tsvector, tsquery) LEAKPROOF")

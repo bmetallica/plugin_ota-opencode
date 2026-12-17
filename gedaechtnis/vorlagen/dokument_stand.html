@@ -1,0 +1,3 @@
+<span class="art">{{ d.typ }}</span>
+<span class="marke{% if d.status == 'fehler' %} fehler{% endif %}">{{ t['status_' ~ d.status] }}</span>
+<span class="leise">{{ mb(d.groesse) }} · {{ datum(d.angelegt) }}{% if d.status == 'fertig' and d.seiten %} · {{ t.seiten_n.format(n=d.seiten) }}{% endif %}</span>

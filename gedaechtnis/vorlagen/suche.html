@@ -1,0 +1,40 @@
+  <main class="sitzung">
+    <header>
+      <h2>{{ t.suche }}</h2>
+      <p class="leise">{{ t.suche_hinweis }}</p>
+    </header>
+    <form method="get" class="suchfeld">
+      <input type="hidden" name="s" value="{{ suche_kennung }}">
+      <input type="hidden" name="sprache" value="{{ sprache }}">
+      <input type="hidden" name="thema" value="{{ thema }}">
+      <input name="q" value="{{ such.q }}" placeholder="{{ t.suche_frage }}" aria-label="{{ t.suche_frage }}" required>
+      <div class="zeile">
+        <label>{{ t.suche_als }} <select name="als">
+          {% for p in plaetze %}<option value="{{ p.ziel }}"{% if such.als == p.ziel %} selected{% endif %}>{{ p.name }} {{ p.zusatz }}</option>{% endfor %}
+          {% for x in alle_sitzungen %}<option value="s:{{ x.kennung }}"{% if such.als == "s:" ~ x.kennung %} selected{% endif %}>{{ t.sitzung }}: {{ x.eigener_titel or x.titel or x.kennung }}</option>{% endfor %}
+        </select></label>
+        <input name="bib" value="{{ such.bib }}" placeholder="{{ t.bibliothek_optional }}" aria-label="{{ t.bibliothek_optional }}" list="bibs">
+        <datalist id="bibs">{% for b in bibliotheken %}<option>{{ b.name }}</option>{% endfor %}</datalist>
+        <input name="fassung" value="{{ such.fassung }}" placeholder="{{ t.version_optional }}" aria-label="{{ t.version_optional }}" size="14">
+        <button class="haupt">{{ t.suchen }}</button>
+      </div>
+    </form>
+    {% if such.fertig %}
+      {% if such.meldung %}<p class="hinweis">{{ such.meldung }}</p>{% endif %}
+      {% if such.treffer %}
+      <ol class="eintraege treffer">
+        {% for e in such.treffer %}
+        <li class="karte">
+          <div class="zeile"><span class="name">{{ e.eintrag.name }}</span>
+            {% if e.eintrag.bibliothek %}<span class="art">{{ e.eintrag.bibliothek }} {{ e.eintrag.version }}</span>{% endif %}
+            <span class="leise">{{ e.quelle or t.seite_n.format(n=e.seite) }}{% if e.pfad and e.pfad != e.quelle %} · {{ e.pfad }}{% endif %}</span>
+            <span class="rechts leise">{{ t.rang_wort }} {{ e.rang_wort or "–" }} · {{ t.rang_bedeutung }} {{ e.rang_bedeutung or "–" }}</span></div>
+          <pre>{{ e.text }}</pre>
+        </li>
+        {% endfor %}
+      </ol>
+      <details class="vorschau"><summary>{{ t.suche_roh }}</summary><pre>{{ such.roh }}</pre></details>
+      {% elif not such.meldung %}<p class="leise">{{ t.suche_nichts }}</p>{% endif %}
+      {% if not such.einbettung %}<p class="leise">{{ t.suche_ohne_einbettung }}</p>{% endif %}
+    {% endif %}
+  </main>

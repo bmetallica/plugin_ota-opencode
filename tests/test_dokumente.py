@@ -12,7 +12,7 @@ import zipfile
 
 import pytest
 
-from gedaechtnis import auslesen, dokumente, filter
+from gedaechtnis import auslesen, dokumente, filter, markdown
 
 from conftest import _ansicht, _dienst, _mcp, _platz
 
@@ -106,21 +106,50 @@ def _warten(c, kopf, n: int) -> list[dict]:
     pytest.fail(f"nicht verarbeitet: {[(d['name'], d['status']) for d in dokumente.liste(m)]}")
 
 
+def _scan() -> bytes:
+    """Ein Bild von Text als PDF, wie vom Scanner."""
+    from PIL import Image, ImageDraw, ImageFont
+    bild = Image.new("RGB", (1654, 2339), "white")
+    ImageDraw.Draw(bild).text((150, 200), "Die Ölstände sind wöchentlich zu prüfen.\n"
+                              "Der Grenzwert beträgt 85 Grad.", fill="black",
+                              font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 34))
+    aus = io.BytesIO()
+    bild.save(aus, "PDF", resolution=200)
+    return aus.getvalue()
+
+
 def test_auslesen_formate():
-    assert "vier Wochen" in auslesen.auslesen(_docx(), "docx")[0]["text"]
-    teile = auslesen.auslesen(_docx(), "docx")
-    assert [t["quelle"] for t in teile] == ["Urlaubsregelung", "Zugang"]
-    assert "Lindqvist" in teile[1]["text"]
-    assert "Landesvermessung" in auslesen.auslesen(_xlsx(), "xlsx")[0]["text"]
-    assert auslesen.auslesen(_xlsx(), "xlsx")[0]["quelle"] == "Blatt Server"
+    seiten = auslesen.auslesen(_docx(), "docx")
+    assert [s["quelle"] for s in seiten] == ["Urlaubsregelung", "Zugang"]
+    assert "vier Wochen" in seiten[0]["text"] and seiten[0]["text"].startswith("# Urlaubsregelung")
+    assert "| Kartografie | Frau Lindqvist |" in seiten[1]["text"]  # Tabellen bleiben Tabellen
+    blatt = auslesen.auslesen(_xlsx(), "xlsx")[0]
+    assert blatt["quelle"] == "Blatt Server" and "| geoserver | 10.20.30.40 |" in blatt["text"]
     assert "flurstuecke_alt" in auslesen.auslesen(_odt(), "odt")[0]["text"]
-    assert "Vektorkachel" in auslesen.auslesen(_pptx(), "pptx")[0]["text"]
+    folie = auslesen.auslesen(_pptx(), "pptx")[0]
+    assert folie["quelle"] == "Folie 1" and "Vektorkachel" in folie["text"]
     assert auslesen.auslesen(_pdf("Hallo aus dem PDF mit genug Text darin"), "pdf")[0]["quelle"] == "S. 1"
-    with pytest.raises(auslesen.Fehler, match="Textschicht"):
+    with pytest.raises(auslesen.Fehler, match="Kein Text"):
         auslesen.auslesen(_pdf(None), "pdf")
-    md = auslesen.auslesen(b"# Eins\nerster\n## Zwei\nzweiter", "md")
-    assert [t["quelle"] for t in md] == ["Eins", "Zwei"]
-    assert "Inhalt" in auslesen.auslesen(b"<html><script>x()</script><p>Inhalt</p></html>", "html")[0]["text"]
+    md = auslesen.auslesen(b"# Eins\nerster\n## Zwei\nzweiter\n### Drei\n```\n# kein Kapitel\n```", "md")
+    assert [s["quelle"] for s in md] == ["Eins", "Zwei"] and "# kein Kapitel" in md[1]["text"]
+    html = auslesen.auslesen(b"<html><script>x()</script><h1>Kopf</h1><p>Inhalt</p></html>", "html")[0]
+    assert "Inhalt" in html["text"] and "x()" not in html["text"]
+    assert "| a | b |" in auslesen.auslesen(b"a;b\n1;2\n3;4", "csv")[0]["text"]
+    with pytest.raises(auslesen.Fehler):
+        auslesen.auslesen(b"kein PDF", "pdf")
+
+
+def test_texterkennung():
+    s = auslesen.auslesen(_scan(), "pdf")[0]
+    assert s["quelle"] == "S. 1" and "Ölstände" in s["text"] and "85" in s["text"] and "|" not in s["text"]
+
+
+def test_leere_pdf_seiten_behalten_ihre_nummer():
+    seiten = [{"nr": 1, "quelle": "S. 1", "text": "# Wartung\n\nerstens"}, {"nr": 3, "quelle": "S. 3", "text": "drittens"}]
+    a = markdown.abschnitte(seiten)
+    # Das Kapitel geht über die Seitengrenze weiter.
+    assert [(x.seite, x.pfad) for x in a] == [(1, ["Wartung"]), (3, ["Wartung"])]
 
 
 def test_zip_bombe_wird_abgewiesen():
@@ -139,11 +168,21 @@ def test_schwaerzen():
     assert n == 2 and "Sommer2026" not in text and "ghp_" not in text
 
 
-def test_zerlegen_ueberlappt():
-    teile = [{"quelle": "S. 1", "text": "\n\n".join(f"Absatz {i} " + "wort " * 60 for i in range(10))}]
-    stuecke = dokumente.zerlegen(teile)
-    assert len(stuecke) > 2 and all(len(s) <= dokumente.ABSCHNITT * 2 + 200 for _, s in stuecke)
-    assert all(q == "S. 1" for q, _ in stuecke)
+def test_abschnitte():
+    text = "# Buch\n\n## Eins\n\n" + "Satz eins. " * 120 + "\n\n## Zwei\n\n" + "Satz zwei. " * 20
+    a = markdown.abschnitte([{"quelle": "", "text": text}])
+    assert a[-1].pfad == ["Buch", "Zwei"] and a[-1].text.startswith("## Zwei")
+    assert all(len(x.text) <= markdown.GROSS + 50 for x in a)
+    # Eine lange Tabelle: der Kopf steht über jedem Teil.
+    t = markdown.tabelle([["Name", "Wert"]] + [[f"Zeile {i}", "x" * 40] for i in range(300)])
+    a = markdown.abschnitte([{"quelle": "", "text": t}])
+    assert len(a) > 5 and all(x.text.startswith("| Name | Wert |") for x in a)
+    # Code bleibt eingezäunt, auch geteilt.
+    a = markdown.abschnitte([{"quelle": "", "text": "```py\n" + "zeile = 1\n" * 600 + "```"}])
+    assert len(a) > 1 and all(x.text.startswith("```py") and x.text.endswith("```") for x in a)
+    # Nichts geht verloren, auch nicht aus einer Riesenzeile.
+    a = markdown.abschnitte([{"quelle": "", "text": "wort " * 4000}])
+    assert sum(x.text.count("wort") for x in a) == 4000
 
 
 def test_bibliothek_freigabe_und_suche(c):
@@ -159,9 +198,9 @@ def test_bibliothek_freigabe_und_suche(c):
                         ("Scan.pdf", _pdf(None))):
         assert _hoch(c, kopf, name, daten).json()["ok"], name
     assert not _hoch(c, kopf, "nochmal.docx", _docx()).json()["ok"]  # gleicher Inhalt
-    assert "alte Office-Format" in _hoch(c, kopf, "alt.doc", b"x").json()["meldung"]
+    assert "nicht unterstützt" in _hoch(c, kopf, "alt.exe", b"x").json()["meldung"]
     liste = {d["name"]: d for d in _warten(c, kopf, 4)}
-    assert liste["Scan.pdf"]["status"] == "fehler" and "Textschicht" in liste["Scan.pdf"]["fehler"]
+    assert liste["Scan.pdf"]["status"] == "fehler" and "Kein Text" in liste["Scan.pdf"]["fehler"]
     assert liste["Regeln.docx"]["status"] == "fertig" and liste["Regeln.docx"]["geschwaerzt"] == 1
     # Noch nichts freigegeben: opencode findet nichts.
     assert "No documents" in _mcp(c, token, "document_search", query="Urlaub", ota_sitzung="ses_D1")
@@ -171,7 +210,7 @@ def test_bibliothek_freigabe_und_suche(c):
     assert c.post("/ansicht/aktion", headers=kopf, json={"was": "dokument_freigabe", "sitzung": "ses_D1",
                                                           "id": regeln, "wert": True}).json()["ok"]
     r = _mcp(c, token, "document_search", query="Wie beantrage ich Urlaub", ota_sitzung="ses_D1")
-    assert "vier Wochen" in r and "[Regeln.docx, Urlaubsregelung]" in r
+    assert "vier Wochen" in r and '["Regeln.docx", page 1 (Urlaubsregelung)]' in r
     assert "Sommer2026" not in _mcp(c, token, "document_search", query="Testzugang password", ota_sitzung="ses_D1")
     assert "Regeln.docx" in _mcp(c, token, "document_list", ota_sitzung="ses_D1")
     # Die andere Sitzung sieht es nicht — bis „für alle Sitzungen“.
@@ -184,6 +223,13 @@ def test_bibliothek_freigabe_und_suche(c):
     assert "Urlaub" not in _mcp(c, token, "document_search", query="Urlaub vier Wochen", ota_sitzung="ses_D2")
     # Auf der Seite einer Sitzung: angehakt, was sie lesen darf.
     assert 'data-freigabe="' + regeln + '"' in c.get("/ansicht/konto?s=ses_D1", headers=kopf).text
+    # Ganz lesen, und die Kapitel auflisten.
+    r = _mcp(c, token, "document_read", document="Regeln", page=2, ota_sitzung="ses_D1")
+    assert "Lindqvist" in r and "Sommer2026" not in r
+    assert "2: Zugang" in _mcp(c, token, "document_pages", document="Regeln.docx", ota_sitzung="ses_D1")
+    r = _mcp(c, token, "document_pages", document="Regeln.docx", contains="Wochen", ota_sitzung="ses_D1")
+    assert "1: Urlaubsregelung" in r and "Zugang" not in r
+    assert "No document" in _mcp(c, token, "document_read", document="Regeln.docx", ota_sitzung="ses_D2")
     # Herunterladen: das Original.
     assert c.get(f"/ansicht/dokument/{regeln}", headers=kopf).content == bytes(dokumente.original(m, regeln)["original"])
     # Ein anderer Mensch sieht nichts davon, auch nicht über die Kennung.
